@@ -1,0 +1,124 @@
+// FinTracker v2 — pure calculation layer. See docs/v2-spec.md §4.3.
+// NO storage, NO UI, NO money math anywhere else. Everything derives from here.
+
+import { Account, AccountType, Transaction, TxKind } from '../types'
+
+/** Round to cents, avoiding binary float drift. */
+export const round = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100
+
+/** Debts: a positive balance means money OWED. */
+export const isDebt = (t: AccountType): boolean => t === 'credit_card' || t === 'loan'
+
+/** CHARGE leg: money leaves an asset / debt goes up. */
+export const charge = (type: AccountType, amount: number): number =>
+  isDebt(type) ? amount : -amount
+
+/** CREDIT leg: money arrives to an asset / debt goes down. */
+export const credit = (type: AccountType, amount: number): number =>
+  isDebt(type) ? -amount : amount
+
+/**
+ * Net effect of one transaction on ONE account's balance.
+ * - expense  = a charge leg on accountId
+ * - income   = a credit leg on accountId
+ * - transfer = a charge leg on fromAccountId AND a credit leg on toAccountId
+ */
+export function txEffectOnAccount(tx: Transaction, account: Account): number {
+  const t = account.type
+  if (tx.kind === 'expense') return tx.accountId === account.id ? charge(t, tx.amount) : 0
+  if (tx.kind === 'income') return tx.accountId === account.id ? credit(t, tx.amount) : 0
+  // transfer — an account can even be both legs; sum them.
+  let e = 0
+  if (tx.fromAccountId === account.id) e += charge(t, tx.amount)
+  if (tx.toAccountId === account.id) e += credit(t, tx.amount)
+  return e
+}
+
+export interface BalanceOpts {
+  /** Exclude pending transactions (used for reconciliation vs. real statements). */
+  postedOnly?: boolean
+}
+
+/** Derived balance: openingBalance + Σ effects of ledger legs dated ≥ openingDate. */
+export function balance(account: Account, txs: Transaction[], opts: BalanceOpts = {}): number {
+  let b = account.openingBalance
+  for (const tx of txs) {
+    if (tx.date < account.openingDate) continue // calendar-string compare; before the anchor
+    if (opts.postedOnly && tx.pending) continue
+    b += txEffectOnAccount(tx, account)
+  }
+  return round(b)
+}
+
+/** Net worth = Σ asset balances − Σ debt balances. Receivables count as assets. */
+export function netWorth(accounts: Account[], txs: Transaction[]): number {
+  let assets = 0
+  let debt = 0
+  for (const a of accounts) {
+    if (a.archived) continue
+    const b = balance(a, txs)
+    if (isDebt(a.type)) debt += b
+    else assets += b
+  }
+  return round(assets - debt)
+}
+
+/** Total gross spending = sum of expense amounts (transfers never count). */
+export function totalSpending(txs: Transaction[]): number {
+  return round(txs.filter(t => t.kind === 'expense').reduce((s, t) => s + t.amount, 0))
+}
+
+/**
+ * NET spending per category: expenses minus refunds.
+ * A refund/reimbursement is an `income` transaction carrying a spending category, so it
+ * nets against that category. Earnings (salary) should use an income category (e.g. 'Income')
+ * and simply won't be shown as spending by the dashboard.
+ * Transfers are excluded (they carry no category and aren't spending).
+ */
+export function spendingByCategory(txs: Transaction[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const tx of txs) {
+    if (!tx.category) continue
+    if (tx.kind === 'expense') out[tx.category] = round((out[tx.category] ?? 0) + tx.amount)
+    else if (tx.kind === 'income') out[tx.category] = round((out[tx.category] ?? 0) - tx.amount)
+  }
+  return out
+}
+
+/**
+ * Build a reconciliation adjustment so the account's POSTED balance matches reality,
+ * without ever overwriting a stored balance (spec §5.1). Returns null if already matching.
+ */
+export function reconcileAdjustment(
+  account: Account,
+  txs: Transaction[],
+  realBalance: number,
+  opts: { date: string; id: string },
+): Transaction | null {
+  const derived = balance(account, txs, { postedOnly: true })
+  const diff = round(realBalance - derived)
+  if (diff === 0) return null
+
+  const asset = !isDebt(account.type)
+  let kind: TxKind
+  let amount: number
+  // We need a single-leg tx on this account whose effect equals `diff`.
+  if (asset) {
+    // asset: income → +amt, expense → −amt
+    if (diff > 0) { kind = 'income'; amount = diff } else { kind = 'expense'; amount = -diff }
+  } else {
+    // debt: expense → +amt (owed up), income → −amt (owed down)
+    if (diff > 0) { kind = 'expense'; amount = diff } else { kind = 'income'; amount = -diff }
+  }
+
+  return {
+    id: opts.id,
+    date: opts.date,
+    kind,
+    description: 'Reconciliation adjustment',
+    amount,
+    accountId: account.id,
+    category: 'Reconciliation',
+    createdAt: opts.date,
+  }
+}

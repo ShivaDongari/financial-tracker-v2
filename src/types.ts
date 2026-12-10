@@ -1,0 +1,54 @@
+// FinTracker v2 — entity definitions. See docs/v2-spec.md §4.
+// Single source of truth: transactions are the ledger; balances are DERIVED (never stored).
+
+export type AccountType =
+  | 'checking' | 'savings' | 'cash' | 'investment' // assets
+  | 'credit_card' | 'loan'                          // debts
+  | 'receivable'                                    // money people owe YOU (IOUs) — an asset
+
+export interface Account {
+  id: string
+  name: string
+  type: AccountType
+  institution?: string
+  /** The ONLY stored balance anchor (USD). Balance is derived from here + ledger. */
+  openingBalance: number
+  /** 'YYYY-MM-DD' — balance is known as of this calendar date. */
+  openingDate: string
+  /** Credit cards only. */
+  creditLimit?: number
+  archived?: boolean
+}
+
+export type TxKind = 'expense' | 'income' | 'transfer'
+
+export interface Transaction {
+  id: string
+  /** 'YYYY-MM-DD' — a CALENDAR date. No time, no timezone math (spec §5.2). */
+  date: string
+  kind: TxKind
+  description: string
+  /** Always POSITIVE. Direction comes from `kind` + the account's role. */
+  amount: number
+  /** Bank-pending vs. posted. Included in current balance, excluded from reconcile. */
+  pending?: boolean
+
+  // expense / income — single account:
+  accountId?: string
+  category?: string
+
+  // transfer — two accounts (one charge leg, one credit leg).
+  // A loan to a person is a transfer into a 'receivable' account (spec §4.4):
+  fromAccountId?: string
+  toAccountId?: string
+
+  merchant?: string
+  /** Person, for IOUs / Zelle. */
+  counterparty?: string
+  notes?: string
+  tags?: string[]
+  /** Bank-provided id, used for import dedup. */
+  externalId?: string
+  importBatchId?: string
+  createdAt: string
+}

@@ -1,0 +1,135 @@
+import { describe, it, expect } from 'vitest'
+import { Account, AccountType, Transaction, TxKind } from '../../types'
+import {
+  balance,
+  netWorth,
+  totalSpending,
+  spendingByCategory,
+  reconcileAdjustment,
+} from '../balances'
+
+// ---- tiny factories so tests read like the spec scenarios ----
+let seq = 0
+const acc = (type: AccountType, openingBalance: number, over: Partial<Account> = {}): Account => ({
+  id: over.id ?? `acc${++seq}`,
+  name: over.name ?? type,
+  type,
+  openingBalance,
+  openingDate: over.openingDate ?? '2026-01-01',
+  ...over,
+})
+const tx = (kind: TxKind, amount: number, over: Partial<Transaction> = {}): Transaction => ({
+  id: over.id ?? `tx${++seq}`,
+  date: over.date ?? '2026-06-15',
+  kind,
+  description: over.description ?? kind,
+  amount,
+  createdAt: over.createdAt ?? '2026-06-15',
+  ...over,
+})
+
+describe('§11 accuracy scenarios — the honest-picture contract', () => {
+  it('1: expense $50 on checking → −50, counted as spending once', () => {
+    const checking = acc('checking', 1000)
+    const txs = [tx('expense', 50, { accountId: checking.id, category: 'Food' })]
+    expect(balance(checking, txs)).toBe(950)
+    expect(spendingByCategory(txs)).toEqual({ Food: 50 })
+    expect(totalSpending(txs)).toBe(50)
+  })
+
+  it('2: income $3000 on checking → +3000', () => {
+    const checking = acc('checking', 1000)
+    const txs = [tx('income', 3000, { accountId: checking.id, category: 'Income' })]
+    expect(balance(checking, txs)).toBe(4000)
+  })
+
+  it('3: transfer $200 checking→savings → −200 / +200, NOT spending', () => {
+    const checking = acc('checking', 1000)
+    const savings = acc('savings', 1000)
+    const txs = [tx('transfer', 200, { fromAccountId: checking.id, toAccountId: savings.id })]
+    expect(balance(checking, txs)).toBe(800)
+    expect(balance(savings, txs)).toBe(1200)
+    expect(totalSpending(txs)).toBe(0)
+    expect(spendingByCategory(txs)).toEqual({})
+  })
+
+  it('4: credit-card purchase $80 → owed +80, counted as spending once', () => {
+    const visa = acc('credit_card', 0)
+    const txs = [tx('expense', 80, { accountId: visa.id, category: 'Shopping' })]
+    expect(balance(visa, txs)).toBe(80) // owed went up
+    expect(spendingByCategory(txs)).toEqual({ Shopping: 80 })
+  })
+
+  it('5: pay Visa bill $80 from checking (transfer) → NOT spending, net worth unchanged', () => {
+    const checking = acc('checking', 1000)
+    const visa = acc('credit_card', 80) // owes 80
+    const before = netWorth([checking, visa], [])
+    const txs = [tx('transfer', 80, { fromAccountId: checking.id, toAccountId: visa.id })]
+    expect(balance(checking, txs)).toBe(920)
+    expect(balance(visa, txs)).toBe(0) // paid off
+    expect(totalSpending(txs)).toBe(0)
+    expect(netWorth([checking, visa], txs)).toBe(before) // payment moves money, doesn't change net worth
+  })
+
+  it('6: refund $20 on a Visa purchase → owed −20, net spending reduced by 20', () => {
+    const visa = acc('credit_card', 0)
+    const txs = [
+      tx('expense', 80, { accountId: visa.id, category: 'Shopping' }),
+      tx('income', 20, { accountId: visa.id, category: 'Shopping', description: 'refund' }),
+    ]
+    expect(balance(visa, txs)).toBe(60) // 80 owed − 20 refund
+    expect(spendingByCategory(txs)).toEqual({ Shopping: 60 }) // net
+  })
+
+  it('7: delete/edit → derived balance recomputes, stale balance impossible', () => {
+    const checking = acc('checking', 1000)
+    const t = tx('expense', 100, { accountId: checking.id, category: 'Food' })
+    expect(balance(checking, [t])).toBe(900)
+    expect(balance(checking, [])).toBe(1000) // "deleting" the tx just removes it from the list
+  })
+
+  it('8: Zelle $50 to a friend (default) → expense, counted as spending', () => {
+    const checking = acc('checking', 1000)
+    const txs = [tx('expense', 50, { accountId: checking.id, category: 'Friends', counterparty: 'Alex' })]
+    expect(balance(checking, txs)).toBe(950)
+    expect(totalSpending(txs)).toBe(50)
+  })
+
+  it('9: Zelle $50 marked as a loan → transfer to receivable, NOT spending, net worth unchanged', () => {
+    const checking = acc('checking', 1000)
+    const alex = acc('receivable', 0, { name: 'Owed by Alex' })
+    const before = netWorth([checking, alex], [])
+    const txs = [tx('transfer', 50, { fromAccountId: checking.id, toAccountId: alex.id, counterparty: 'Alex' })]
+    expect(balance(checking, txs)).toBe(950)
+    expect(balance(alex, txs)).toBe(50) // receivable is an asset you now hold
+    expect(totalSpending(txs)).toBe(0)
+    expect(netWorth([checking, alex], txs)).toBe(before)
+  })
+
+  it('10: friend repays the $50 loan → receivable back to 0, checking restored', () => {
+    const checking = acc('checking', 950)
+    const alex = acc('receivable', 50, { name: 'Owed by Alex' })
+    const txs = [tx('transfer', 50, { fromAccountId: alex.id, toAccountId: checking.id, counterparty: 'Alex' })]
+    expect(balance(alex, txs)).toBe(0)
+    expect(balance(checking, txs)).toBe(1000)
+  })
+
+  it('11: reconcile real balance $20 above derived → adjustment makes derived == reality', () => {
+    const checking = acc('checking', 1000)
+    const txs = [tx('expense', 30, { accountId: checking.id, category: 'Food' })]
+    expect(balance(checking, txs, { postedOnly: true })).toBe(970)
+    const adj = reconcileAdjustment(checking, txs, 990, { date: '2026-12-10', id: 'adj1' })
+    expect(adj).not.toBeNull()
+    expect(adj!.kind).toBe('income')
+    expect(adj!.amount).toBe(20)
+    expect(adj!.category).toBe('Reconciliation')
+    expect(balance(checking, [...txs, adj!])).toBe(990) // derived now matches reality
+  })
+
+  it('12: pending tx → in current balance, excluded from reconcile comparison', () => {
+    const checking = acc('checking', 1000)
+    const txs = [tx('expense', 30, { accountId: checking.id, category: 'Food', pending: true })]
+    expect(balance(checking, txs)).toBe(970) // current balance includes pending
+    expect(balance(checking, txs, { postedOnly: true })).toBe(1000) // reconcile ignores pending
+  })
+})
