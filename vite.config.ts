@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   base: '/financial-tracker-v2/',
+  resolve: { dedupe: ['react', 'react-dom'] },
   server: { port: 5175, strictPort: true },
   test: {
     environment: 'node',
