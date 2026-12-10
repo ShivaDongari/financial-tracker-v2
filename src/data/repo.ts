@@ -1,0 +1,49 @@
+// FinTracker v2 — the ONE write path + live subscriptions. See spec §6.
+// The UI never writes to Firestore directly; it goes through here.
+// v2 data is isolated from v1 under users/{uid}/v2_accounts and /v2_transactions.
+
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  setDoc,
+  where,
+} from 'firebase/firestore'
+import { firestore } from '../firebase'
+import { Account, Transaction } from '../types'
+
+const accCol = (uid: string) => collection(firestore, 'users', uid, 'v2_accounts')
+const txCol = (uid: string) => collection(firestore, 'users', uid, 'v2_transactions')
+
+export const newId = (): string => crypto.randomUUID()
+
+// ---- live reads (real-time; drive derived balances in the UI) ----
+export function subscribeAccounts(uid: string, cb: (accounts: Account[]) => void) {
+  return onSnapshot(accCol(uid), snap => cb(snap.docs.map(d => d.data() as Account)))
+}
+export function subscribeTransactions(uid: string, cb: (txs: Transaction[]) => void) {
+  return onSnapshot(txCol(uid), snap => cb(snap.docs.map(d => d.data() as Transaction)))
+}
+
+// ---- the single write path ----
+export async function putAccount(uid: string, account: Account): Promise<void> {
+  await setDoc(doc(accCol(uid), account.id), account)
+}
+export async function putTransaction(uid: string, tx: Transaction): Promise<void> {
+  await setDoc(doc(txCol(uid), tx.id), tx)
+}
+export async function removeAccount(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(accCol(uid), id))
+}
+export async function removeTransaction(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(txCol(uid), id))
+}
+
+/** Import dedup: has a transaction with this bank-provided id already landed? */
+export async function transactionExists(uid: string, externalId: string): Promise<boolean> {
+  const snap = await getDocs(query(txCol(uid), where('externalId', '==', externalId)))
+  return !snap.empty
+}
