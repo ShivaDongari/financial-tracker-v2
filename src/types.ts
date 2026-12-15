@@ -24,6 +24,28 @@ export interface Account {
   archived?: boolean
 }
 
+/**
+ * A recurring bill is a RULE, not a stored ledger entry. "Paid this month?" is
+ * DERIVED by matching it against actual transactions (see calc/dues.ts). This is
+ * why import needs no special handling — matching runs on normalized tx fields.
+ */
+export interface RecurringBill {
+  id: string
+  name: string
+  /** Keyword matched (case-insensitive) against a transaction's description. */
+  matchText: string
+  /** Account the bill hits (the expense's account). */
+  accountId: string
+  /** Expected amount (estimate; actuals may drift). */
+  amount: number
+  /** Day of month it's due (1–31). */
+  dayOfMonth: number
+  category?: string
+  /** false = paused (kept but not surfaced in "due soon"). */
+  active?: boolean
+  createdAt: string
+}
+
 export type TxKind = 'expense' | 'income' | 'transfer'
 
 export interface Transaction {

@@ -39,6 +39,10 @@ export function Layout() {
             <Icon><path d="M4 7h16M4 12h16M4 17h10" /></Icon>
             <span className="hidden sm:inline">Transactions</span>
           </NavLink>
+          <NavLink to="/bills" className={pill}>
+            <Icon><path d="M6 2h9l3 3v17l-3-2-3 2-3-2-3 2V2z" /><path d="M9 8h6M9 12h6" /></Icon>
+            <span className="hidden sm:inline">Bills</span>
+          </NavLink>
         </nav>
 
         <div className="flex items-center gap-2.5">
