@@ -6,6 +6,8 @@ import {
   totalSpending,
   spendingByCategory,
   reconcileAdjustment,
+  cashFlow,
+  netWorthAsOf,
 } from '../balances'
 
 // ---- tiny factories so tests read like the spec scenarios ----
@@ -131,5 +133,44 @@ describe('§11 accuracy scenarios — the honest-picture contract', () => {
     const txs = [tx('expense', 30, { accountId: checking.id, category: 'Food', pending: true })]
     expect(balance(checking, txs)).toBe(970) // current balance includes pending
     expect(balance(checking, txs, { postedOnly: true })).toBe(1000) // reconcile ignores pending
+  })
+})
+
+describe('dashboard calc — cash flow & net-worth trend', () => {
+  it('cashFlow: income − expense, transfers ignored', () => {
+    const a = acc('checking', 0).id
+    const b = acc('savings', 0).id
+    const txs = [
+      tx('income', 3000, { accountId: a, category: 'Income' }),
+      tx('expense', 200, { accountId: a, category: 'Food' }),
+      tx('expense', 55.5, { accountId: a, category: 'Transport' }),
+      tx('transfer', 500, { fromAccountId: a, toAccountId: b }), // never counts
+    ]
+    expect(cashFlow(txs)).toEqual({ income: 3000, expense: 255.5, net: 2744.5 })
+  })
+
+  it('cashFlow: refund nets as income, so net saved rises', () => {
+    const a = acc('checking', 0).id
+    const txs = [
+      tx('expense', 100, { accountId: a, category: 'Shopping' }),
+      tx('income', 40, { accountId: a, category: 'Shopping' }), // refund
+    ]
+    expect(cashFlow(txs)).toEqual({ income: 40, expense: 100, net: -60 })
+  })
+
+  it('netWorthAsOf: excludes accounts not yet opened and later ledger', () => {
+    const checking = acc('checking', 1000, { id: 'c', openingDate: '2026-01-01' })
+    const card = acc('credit_card', 0, { id: 'cc', openingDate: '2026-07-01' })
+    const accounts = [checking, card]
+    const txs = [
+      tx('expense', 100, { accountId: 'c', date: '2026-06-15', category: 'Food' }),
+      tx('expense', 300, { accountId: 'cc', date: '2026-08-10', category: 'Shopping' }),
+    ]
+    // May: card not open yet, June expense not yet made → just opening 1000
+    expect(netWorthAsOf(accounts, txs, '2026-05-31')).toBe(1000)
+    // End of June: checking is 900, card still not open
+    expect(netWorthAsOf(accounts, txs, '2026-06-30')).toBe(900)
+    // End of August: checking 900, card owes 300 → 900 − 300 = 600
+    expect(netWorthAsOf(accounts, txs, '2026-08-31')).toBe(600)
   })
 })
