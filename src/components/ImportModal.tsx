@@ -1,0 +1,234 @@
+import { useMemo, useRef, useState } from 'react'
+import { Account } from '../types'
+import { newId, putTransactions } from '../data/repo'
+import { detectFormat, parseCsv, parseOfx } from '../import/parse'
+import {
+  ofxToRows, csvToRows, buildCandidates, Candidate, CsvMapping, SignConvention,
+} from '../import/candidates'
+import { money, shortDate } from '../lib/format'
+import { categoryMeta } from '../lib/categories'
+import { field, labelCls, btn, btnGhost } from './Modal'
+
+type Fmt = 'ofx' | 'csv'
+
+export function ImportModal({ uid, accounts, existing, onClose }: {
+  uid: string; accounts: Account[]; existing: Set<string>; onClose: () => void
+}) {
+  const [fileName, setFileName] = useState('')
+  const [text, setText] = useState<string | null>(null)
+  const [format, setFormat] = useState<Fmt | null>(null)
+  const [csvRows, setCsvRows] = useState<string[][]>([])
+  const [hasHeader, setHasHeader] = useState(true)
+  const [accountId, setAccountId] = useState('')
+  const [convention, setConvention] = useState<SignConvention>('out-negative')
+  const [mapping, setMapping] = useState<CsvMapping>({ dateCol: 0, descCol: 1, mode: 'single', amountCol: 2 })
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({})
+  const [committing, setCommitting] = useState(false)
+  const [doneCount, setDoneCount] = useState<number | null>(null)
+
+  const batchId = useRef(newId()).current
+  const active = accounts.filter(a => !a.archived)
+  const account = active.find(a => a.id === accountId)
+
+  const ingest = (raw: string) => {
+    const fmt = detectFormat(raw)
+    setFormat(fmt)
+    setText(raw)
+    setOverrides({})
+    if (fmt === 'csv') {
+      const rows = parseCsv(raw)
+      setCsvRows(rows)
+      autoMap(rows[0] ?? [])
+    }
+  }
+
+  const autoMap = (header: string[]) => {
+    const find = (...keys: string[]) => header.findIndex(h => keys.some(k => h.toLowerCase().includes(k)))
+    const dateCol = Math.max(0, find('date', 'posted'))
+    const descCol = Math.max(0, find('description', 'name', 'memo', 'payee', 'merchant'))
+    const debit = find('debit', 'withdrawal')
+    const credit = find('deposit', 'credit')
+    const amountCol = find('amount')
+    setMapping(debit >= 0 && credit >= 0
+      ? { dateCol, descCol, mode: 'split', outCol: debit, inCol: credit }
+      : { dateCol, descCol, mode: 'single', amountCol: amountCol >= 0 ? amountCol : header.length - 1 })
+  }
+
+  const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    setFileName(f.name)
+    const reader = new FileReader()
+    reader.onload = () => ingest(String(reader.result ?? ''))
+    reader.readAsText(f)
+  }
+
+  const rawRows = useMemo(() => {
+    if (format === 'ofx' && text) return ofxToRows(parseOfx(text), convention)
+    if (format === 'csv') return csvToRows(csvRows, mapping, convention, hasHeader)
+    return []
+  }, [format, text, csvRows, mapping, convention, hasHeader])
+
+  const candidates: Candidate[] = useMemo(() => {
+    if (!account) return []
+    return buildCandidates(rawRows, { account, batchId, existing, newId })
+  }, [rawRows, account, existing, batchId])
+
+  const included = (c: Candidate) => overrides[c.tx.id] ?? c.include
+  const newCount = candidates.filter(c => !c.duplicate).length
+  const dupCount = candidates.length - newCount
+  const selected = candidates.filter(included)
+
+  const header = hasHeader && csvRows[0] ? csvRows[0] : (csvRows[0]?.map((_, i) => `Column ${i + 1}`) ?? [])
+  const colOpts = header.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)
+
+  const commit = async () => {
+    setCommitting(true)
+    try {
+      await putTransactions(uid, selected.map(c => c.tx))
+      setDoneCount(selected.length)
+    } finally {
+      setCommitting(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div className="modal-card mt-10 w-full max-w-3xl p-5" onClick={e => e.stopPropagation()}>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-ink">Import transactions</h2>
+          <button onClick={onClose} className="iconbtn" aria-label="Close">✕</button>
+        </div>
+
+        {doneCount !== null ? (
+          <div className="py-10 text-center">
+            <div className="mb-2 text-4xl">✅</div>
+            <p className="text-lg font-semibold text-ink">Imported {doneCount} transaction{doneCount === 1 ? '' : 's'}</p>
+            <p className="mt-1 text-sm text-muted">They're in your ledger now. Balances and the dashboard updated automatically.</p>
+            <button className={`${btn} mt-5`} onClick={onClose}>Done</button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {/* file + account */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={labelCls}>Statement file (CSV / OFX / QFX)</label>
+                <input type="file" accept=".csv,.ofx,.qfx,.txt" onChange={onFile}
+                  className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-2 file:text-white" />
+                {fileName && <p className="mt-1 text-xs text-faint">{fileName} · detected {format?.toUpperCase()}</p>}
+              </div>
+              <div>
+                <label className={labelCls}>Import into account</label>
+                <select className={field} value={accountId} onChange={e => setAccountId(e.target.value)}>
+                  <option value="">— choose account —</option>
+                  {active.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </div>
+            </div>
+
+            {/* mapping / options */}
+            {text && (
+              <div className="rounded-xl border border-track p-3">
+                <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+                  <label className="flex items-center gap-2 text-muted">
+                    Money leaving the account is
+                    <select className={`${field} !w-auto !py-1`} value={convention} onChange={e => setConvention(e.target.value as SignConvention)}>
+                      <option value="out-negative">negative (bank default)</option>
+                      <option value="out-positive">positive (many credit cards)</option>
+                    </select>
+                  </label>
+                  {format === 'csv' && (
+                    <label className="flex items-center gap-2 text-muted">
+                      <input type="checkbox" checked={hasHeader} onChange={e => setHasHeader(e.target.checked)} /> First row is a header
+                    </label>
+                  )}
+                </div>
+
+                {format === 'csv' && (
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <Field label="Date column">
+                      <select className={`${field} !py-1`} value={mapping.dateCol} onChange={e => setMapping(m => ({ ...m, dateCol: +e.target.value }))}>{colOpts}</select>
+                    </Field>
+                    <Field label="Description column">
+                      <select className={`${field} !py-1`} value={mapping.descCol} onChange={e => setMapping(m => ({ ...m, descCol: +e.target.value }))}>{colOpts}</select>
+                    </Field>
+                    <Field label="Amount style">
+                      <select className={`${field} !py-1`} value={mapping.mode} onChange={e => setMapping(m => ({ ...m, mode: e.target.value as 'single' | 'split' }))}>
+                        <option value="single">One signed column</option>
+                        <option value="split">Debit + Credit columns</option>
+                      </select>
+                    </Field>
+                    {mapping.mode === 'single' ? (
+                      <Field label="Amount column">
+                        <select className={`${field} !py-1`} value={mapping.amountCol ?? 0} onChange={e => setMapping(m => ({ ...m, amountCol: +e.target.value }))}>{colOpts}</select>
+                      </Field>
+                    ) : (
+                      <>
+                        <Field label="Debit (out) column">
+                          <select className={`${field} !py-1`} value={mapping.outCol ?? 0} onChange={e => setMapping(m => ({ ...m, outCol: +e.target.value }))}>{colOpts}</select>
+                        </Field>
+                        <Field label="Credit (in) column">
+                          <select className={`${field} !py-1`} value={mapping.inCol ?? 0} onChange={e => setMapping(m => ({ ...m, inCol: +e.target.value }))}>{colOpts}</select>
+                        </Field>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* preview */}
+            {text && !account && <p className="text-sm text-muted">Choose an account to preview the transactions.</p>}
+            {account && (
+              <>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-ink">{newCount} new{dupCount ? ` · ${dupCount} duplicate${dupCount === 1 ? '' : 's'} skipped` : ''}</span>
+                  <span className="text-faint">{selected.length} selected</span>
+                </div>
+                <div className="max-h-72 overflow-y-auto rounded-xl border border-track">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 bg-[var(--card-solid)] text-xs uppercase text-faint">
+                      <tr className="border-b border-track">
+                        <th className="px-2 py-2"></th>
+                        <th className="px-2 py-2 text-left font-semibold">Date</th>
+                        <th className="px-2 py-2 text-left font-semibold">Description</th>
+                        <th className="px-2 py-2 text-left font-semibold">Category</th>
+                        <th className="px-2 py-2 text-right font-semibold">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-track">
+                      {candidates.map(c => {
+                        const m = categoryMeta(c.tx.category)
+                        return (
+                          <tr key={c.tx.id} className={c.duplicate ? 'opacity-45' : ''}>
+                            <td className="px-2 py-1.5"><input type="checkbox" checked={included(c)} onChange={e => setOverrides(o => ({ ...o, [c.tx.id]: e.target.checked }))} /></td>
+                            <td className="whitespace-nowrap px-2 py-1.5 text-muted">{shortDate(c.tx.date)}</td>
+                            <td className="px-2 py-1.5 text-ink">{c.tx.description}{c.duplicate && <span className="ml-2 text-xs text-faint">already imported</span>}</td>
+                            <td className="px-2 py-1.5">{c.tx.category && <span className="inline-flex items-center gap-1 text-xs text-muted"><span className="h-2 w-2 rounded-full" style={{ background: m.color }} />{c.tx.category}</span>}</td>
+                            <td className={`whitespace-nowrap px-2 py-1.5 text-right font-medium tabular-nums ${c.tx.kind === 'income' ? 'text-pos' : 'text-neg'}`}>{c.tx.kind === 'income' ? '+' : '-'}{money(c.tx.amount)}</td>
+                          </tr>
+                        )
+                      })}
+                      {candidates.length === 0 && <tr><td colSpan={5} className="px-3 py-6 text-center text-faint">No transactions found — check the column mapping.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button className={btnGhost} onClick={onClose}>Cancel</button>
+              <button className={btn} disabled={!selected.length || committing} onClick={commit}>
+                {committing ? 'Importing…' : `Import ${selected.length || ''}`.trim()}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div><label className={labelCls}>{label}</label>{children}</div>
+}
