@@ -5,10 +5,12 @@ import { removeTransaction } from '../data/repo'
 import { money, monthOf, monthLabel, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { TransactionForm } from '../components/TransactionForm'
+import { ImportModal } from '../components/ImportModal'
 
 export function TransactionsPage() {
   const { uid, accounts, transactions, accountsById } = useData()
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [accFilter, setAccFilter] = useState('')
   const [kindFilter, setKindFilter] = useState<'' | TxKind>('')
@@ -28,6 +30,9 @@ export function TransactionsPage() {
     return true
   }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)), [transactions, accFilter, kindFilter, monthFilter, catFilter])
 
+  const existingExternalIds = useMemo(
+    () => new Set(transactions.map(t => t.externalId).filter(Boolean) as string[]), [transactions])
+
   const label = (id?: string) => (id ? accountsById[id]?.name ?? '—' : '')
   const sel = 'rounded-lg border border-track bg-[var(--field-bg)] px-2 py-1.5 text-sm text-ink outline-none focus:border-accent'
 
@@ -35,7 +40,10 @@ export function TransactionsPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-ink">Transactions <span className="text-sm text-faint">({filtered.length})</span></h2>
-        <button className="btn" onClick={() => setAdding(true)}>+ Add transaction</button>
+        <div className="flex items-center gap-2">
+          <button className="btn-ghost" onClick={() => setImporting(true)}>Import</button>
+          <button className="btn" onClick={() => setAdding(true)}>+ Add transaction</button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -103,6 +111,7 @@ export function TransactionsPage() {
 
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
       {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
+      {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} onClose={() => setImporting(false)} />}
     </div>
   )
 }

@@ -11,6 +11,7 @@ import {
   query,
   setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore'
 import { firestore } from '../firebase'
 import { Account, Transaction } from '../types'
@@ -34,6 +35,15 @@ export async function putAccount(uid: string, account: Account): Promise<void> {
 }
 export async function putTransaction(uid: string, tx: Transaction): Promise<void> {
   await setDoc(doc(txCol(uid), tx.id), tx)
+}
+/** Bulk write (statement import). Firestore batches cap at 500 ops. */
+export async function putTransactions(uid: string, txs: Transaction[]): Promise<void> {
+  const col = txCol(uid)
+  for (let i = 0; i < txs.length; i += 450) {
+    const batch = writeBatch(firestore)
+    for (const tx of txs.slice(i, i + 450)) batch.set(doc(col, tx.id), tx)
+    await batch.commit()
+  }
 }
 export async function removeAccount(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(accCol(uid), id))
