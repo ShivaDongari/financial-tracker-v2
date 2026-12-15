@@ -3,6 +3,7 @@ import { Account, Transaction, TxKind } from '../types'
 import { putTransaction, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
+import { CATEGORIES } from '../lib/categories'
 
 export function TransactionForm({ uid, accounts, existing, onClose }: {
   uid: string; accounts: Account[]; existing?: Transaction; onClose: () => void
@@ -98,7 +99,12 @@ export function TransactionForm({ uid, accounts, existing, onClose }: {
             </div>
             <div>
               <label className={labelCls}>Category</label>
-              <input className={field} value={category} onChange={e => setCategory(e.target.value)} placeholder="Food" />
+              <input className={field} value={category} onChange={e => setCategory(e.target.value)} placeholder="Food & dining" list="ft-categories" />
+              <datalist id="ft-categories">
+                {CATEGORIES.filter(c => kind === 'income' ? c.kind === 'income' : c.kind === 'spending').map(c => (
+                  <option key={c.name} value={c.name} />
+                ))}
+              </datalist>
             </div>
           </div>
         )}

@@ -2,5 +2,92 @@
 @tailwind components;
 @tailwind utilities;
 
-:root { color-scheme: dark; }
-body { @apply bg-slate-950 text-slate-100; }
+/* ============================================================
+   FinTracker v2 design system — palette sampled from the
+   reference mockup (docs/mockups/dashboard.html). Driven by
+   html[data-theme]. All themed color lives in CSS variables.
+   ============================================================ */
+:root { --r: 20px; }
+
+html[data-theme="light"] {
+  --bg1:#cdd0e2; --bg2:#e7e6f1; --bg3:#dfe3f1;
+  --card: rgba(255,255,255,0.80); --card-solid:#ffffff; --card-brd: rgba(255,255,255,0.85);
+  --glass-sh: 0 10px 30px rgba(60,64,120,0.12);
+  --text:#2b2e46; --text2:#7c7fa3; --text3:#a6a8c0;
+  --accent:#6a6eb3; --accent2:#8286c6; --accent-soft:#ececf6;
+  --pos:#2aa77f; --pos-soft:#e5f4ed; --neg:#d75c5f; --neg-soft:#fbe9ea;
+  --chip: rgba(106,110,179,0.10); --track:#e7e7ef; --field-bg:#ffffff;
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  --bg1:#161826; --bg2:#1b1d30; --bg3:#13151f;
+  --card: rgba(38,40,62,0.60); --card-solid:#222438; --card-brd: rgba(255,255,255,0.08);
+  --glass-sh: 0 10px 34px rgba(0,0,0,0.38);
+  --text:#e9eaf5; --text2:#9fa2c0; --text3:#6d6f8e;
+  --accent:#8286c6; --accent2:#9a9ed8; --accent-soft:#272a52;
+  --pos:#43c79a; --pos-soft:#123028; --neg:#e37a7d; --neg-soft:#331b1d;
+  --chip: rgba(130,134,198,0.16); --track:#2a2c44; --field-bg:#1b1d30;
+  color-scheme: dark;
+}
+
+body {
+  @apply antialiased;
+  color: var(--text);
+  min-height: 100vh;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background:
+    radial-gradient(900px 500px at 82% -12%, var(--bg3), transparent 60%),
+    linear-gradient(135deg, var(--bg1), var(--bg2));
+  background-attachment: fixed;
+}
+
+/* ---- surfaces ---- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-brd);
+  border-radius: var(--r);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--glass-sh);
+}
+.modal-card {
+  background: var(--card-solid);
+  border: 1px solid var(--card-brd);
+  border-radius: var(--r);
+  box-shadow: 0 24px 60px rgba(20,16,50,0.28);
+}
+
+/* ---- nav ---- */
+.navpills { display:flex; gap:4px; padding:5px; border-radius:40px;
+  background: var(--card); border:1px solid var(--card-brd); backdrop-filter: blur(14px); box-shadow: var(--glass-sh); }
+.navpill { padding:8px 15px; border-radius:40px; color:var(--text2); font-weight:550; font-size:13px;
+  display:flex; align-items:center; gap:7px; white-space:nowrap; cursor:pointer; }
+.navpill:hover { color:var(--text); }
+.navpill.active { background:var(--accent); color:#fff; }
+
+/* ---- controls ---- */
+.pill { padding:9px 14px; border-radius:30px; background:var(--card); border:1px solid var(--card-brd);
+  color:var(--text2); font-weight:550; font-size:13px; backdrop-filter: blur(14px);
+  display:inline-flex; align-items:center; gap:7px; cursor:pointer; }
+.pill:hover { color:var(--text); }
+.btn { border-radius:12px; background:var(--accent); color:#fff; padding:9px 16px; font-size:13px; font-weight:600; cursor:pointer; }
+.btn:hover { filter:brightness(1.07); }
+.btn:disabled { opacity:.45; cursor:not-allowed; }
+.btn-ghost { border-radius:12px; background:transparent; border:1px solid var(--card-brd); color:var(--text);
+  padding:9px 16px; font-size:13px; font-weight:600; cursor:pointer; }
+.btn-ghost:hover { background:var(--chip); }
+.iconbtn { width:38px; height:38px; border-radius:50%; background:var(--card); border:1px solid var(--card-brd);
+  display:grid; place-items:center; color:var(--text2); cursor:pointer; backdrop-filter: blur(14px); }
+.iconbtn:hover { color:var(--text); }
+
+.field { width:100%; border-radius:12px; border:1px solid var(--track); background:var(--field-bg);
+  padding:9px 12px; font-size:14px; color:var(--text); outline:none; }
+.field:focus { border-color:var(--accent); }
+.label { display:block; margin-bottom:5px; font-size:12px; font-weight:600; color:var(--text2); }
+
+.badge { font-size:11px; font-weight:650; padding:3px 9px; border-radius:30px; display:inline-flex; gap:4px; align-items:center; }
+.badge-up { color:var(--pos); background:var(--pos-soft); }
+.badge-down { color:var(--neg); background:var(--neg-soft); }
+.chip-tag { font-size:11px; font-weight:600; padding:2px 8px; border-radius:30px; background:var(--chip); color:var(--text2); }
+
+.divider { border-color: var(--track); }
+svg.i { width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }

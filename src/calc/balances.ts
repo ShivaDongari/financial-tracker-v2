@@ -85,6 +85,35 @@ export function spendingByCategory(txs: Transaction[]): Record<string, number> {
   return out
 }
 
+export interface CashFlow { income: number; expense: number; net: number }
+
+/**
+ * Income vs spending over a set of transactions (transfers never count).
+ * `net` = income − expense (what you saved / overspent). Refunds count as income.
+ */
+export function cashFlow(txs: Transaction[]): CashFlow {
+  let income = 0
+  let expense = 0
+  for (const t of txs) {
+    if (t.kind === 'income') income += t.amount
+    else if (t.kind === 'expense') expense += t.amount
+  }
+  income = round(income)
+  expense = round(expense)
+  return { income, expense, net: round(income - expense) }
+}
+
+/**
+ * Net worth as of a calendar date (inclusive): only accounts opened by then,
+ * counting only ledger legs dated on or before `date`. Used for the trend sparkline
+ * so history before an account existed is never counted (spec §5.3 honest history).
+ */
+export function netWorthAsOf(accounts: Account[], txs: Transaction[], date: string): number {
+  const upTo = txs.filter(t => t.date <= date)
+  const opened = accounts.filter(a => a.openingDate <= date)
+  return netWorth(opened, upTo)
+}
+
 /**
  * Build a reconciliation adjustment so the account's POSTED balance matches reality,
  * without ever overwriting a stored balance (spec §5.1). Returns null if already matching.

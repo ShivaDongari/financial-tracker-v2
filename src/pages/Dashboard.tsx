@@ -1,0 +1,310 @@
+import { useMemo, useState, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { useData } from '../data/DataProvider'
+import { useAuth } from '../auth/AuthProvider'
+import { Account, Transaction } from '../types'
+import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory } from '../calc/balances'
+import { categoryMeta } from '../lib/categories'
+import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
+import {
+  money, monthOf, todayISO, monthLabel, monthShort, shortDate,
+  addMonth, monthEnd, lastNMonths, greeting, firstName,
+} from '../lib/format'
+import { TransactionForm } from '../components/TransactionForm'
+
+export function DashboardPage() {
+  const { uid, accounts, transactions, accountsById } = useData()
+  const { user } = useAuth()
+  const [month, setMonth] = useState(() => monthOf(todayISO()))
+  const [adding, setAdding] = useState(false)
+
+  const active = useMemo(() => accounts.filter(a => !a.archived), [accounts])
+  const isCurrentMonth = month === monthOf(todayISO())
+
+  const d = useMemo(() => {
+    const inMonth = (t: Transaction) => monthOf(t.date) === month
+    const monthTxs = transactions.filter(inMonth)
+    const prev = addMonth(month, -1)
+    const prevTxs = transactions.filter(t => monthOf(t.date) === prev)
+
+    const nwLive = netWorth(accounts, transactions)
+    const nwEnd = netWorthAsOf(accounts, transactions, monthEnd(month))
+    const nwPrevEnd = netWorthAsOf(accounts, transactions, monthEnd(prev))
+    const headlineNw = isCurrentMonth ? nwLive : nwEnd
+    const nwDelta = nwEnd - nwPrevEnd
+
+    const cf = cashFlow(monthTxs)
+    const prevCf = cashFlow(prevTxs)
+
+    const byCat = spendingByCategory(monthTxs)
+    const cats = Object.entries(byCat)
+      .filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+    const catTotal = cats.reduce((s, [, v]) => s + v, 0)
+
+    const months = lastNMonths(6, month)
+    const trend = months.map(m => netWorthAsOf(accounts, transactions, monthEnd(m)))
+    const flow = months.map(m => {
+      const c = cashFlow(transactions.filter(t => monthOf(t.date) === m))
+      return { m, income: c.income, expense: c.expense }
+    })
+
+    const recent = [...transactions]
+      .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.createdAt < b.createdAt ? 1 : -1))
+      .slice(0, 6)
+
+    const ranked = [...active].sort((a, b) => {
+      if (isDebt(a.type) !== isDebt(b.type)) return isDebt(a.type) ? 1 : -1
+      return balance(b, transactions) - balance(a, transactions)
+    })
+
+    return { headlineNw, nwDelta, cf, prevCf, cats, catTotal, months, trend, flow, recent, ranked }
+  }, [accounts, active, transactions, month, isCurrentMonth])
+
+  if (accounts.length === 0) {
+    return (
+      <EmptyState />
+    )
+  }
+
+  const savedPct = d.cf.income > 0 ? Math.round((d.cf.net / d.cf.income) * 100) : 0
+  const prevSavedPct = d.prevCf.income > 0 ? Math.round((d.prevCf.net / d.prevCf.income) * 100) : 0
+
+  return (
+    <div className="space-y-4">
+      {/* greeting */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[26px] font-bold tracking-tight text-ink">{greeting()}, {firstName(user?.displayName)}</h1>
+          <p className="mt-1 text-muted">Here's your financial picture at a glance.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 rounded-full border border-cardbrd bg-[var(--card)] px-1.5 py-1 backdrop-blur">
+            <button className="iconbtn !h-8 !w-8" onClick={() => setMonth(addMonth(month, -1))} aria-label="Previous month">‹</button>
+            <span className="min-w-[130px] text-center text-[13px] font-semibold text-ink">{monthLabel(month)}</span>
+            <button className="iconbtn !h-8 !w-8 disabled:opacity-30" disabled={isCurrentMonth} onClick={() => setMonth(addMonth(month, 1))} aria-label="Next month">›</button>
+          </div>
+          <button className="btn" onClick={() => setAdding(true)}>+ Add</button>
+        </div>
+      </div>
+
+      {/* row 1 */}
+      <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr_1.1fr_1fr]">
+        <div className="flex flex-col gap-4">
+          <StatCard label="Net worth" value={money(d.headlineNw)}
+            badge={<Delta n={d.nwDelta} />} />
+          <StatCard label={`Spent in ${monthShort(month)}`} value={money(d.cf.expense)}
+            badge={<Delta n={d.cf.expense - d.prevCf.expense} invert />} />
+        </div>
+
+        <Card>
+          <CardHead title="Net worth trend" aside="6 mo" />
+          <div className="text-[22px] font-bold text-ink">
+            {money(d.trend[d.trend.length - 1])}
+            <span className="ml-2 align-[3px]"><Delta n={d.nwDelta} /></span>
+          </div>
+          <Spark values={d.trend} />
+        </Card>
+
+        <Card>
+          <CardHead title="Recent activity" aside={<Link to="/transactions" className="hover:text-ink">View all</Link>} />
+          {d.recent.length === 0
+            ? <Empty>No activity yet.</Empty>
+            : d.recent.map(t => <ActivityRow key={t.id} tx={t} accounts={accountsById} />)}
+        </Card>
+
+        <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} net={d.cf.net} month={month} />
+      </div>
+
+      {/* row 2 */}
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr_1.2fr]">
+        <Card>
+          <CardHead title="Income vs spending" aside={monthShort(d.months[0]) + '–' + monthShort(month)} />
+          <Legend />
+          <CashflowChart flow={d.flow} />
+        </Card>
+
+        <Card>
+          <CardHead title={`Where your money went · ${monthShort(month)}`} />
+          {d.cats.length === 0
+            ? <Empty>No spending recorded this month.</Empty>
+            : d.cats.slice(0, 6).map(([name, v]) => (
+              <CategoryBar key={name} name={name} value={v} pct={d.catTotal ? (v / d.cats[0][1]) * 100 : 0} />
+            ))}
+        </Card>
+
+        <Card>
+          <CardHead title="Accounts" aside={<Link to="/accounts" className="hover:text-ink">Manage</Link>} />
+          {d.ranked.slice(0, 6).map(a => <AccountRow key={a.id} account={a} txs={transactions} />)}
+        </Card>
+      </div>
+
+      {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
+    </div>
+  )
+}
+
+/* ---------- pieces ---------- */
+
+function Card({ children }: { children: ReactNode }) {
+  return <div className="card p-[18px]">{children}</div>
+}
+
+function CardHead({ title, aside }: { title: string; aside?: ReactNode }) {
+  return (
+    <div className="mb-3.5 flex items-center justify-between text-[13px] font-semibold text-muted">
+      <span>{title}</span>
+      {aside && <span className="text-[12px] font-medium text-faint">{aside}</span>}
+    </div>
+  )
+}
+
+function StatCard({ label, value, badge }: { label: string; value: string; badge?: ReactNode }) {
+  return (
+    <div className="card p-[18px]">
+      <div className="text-[12px] font-semibold text-faint">{label}</div>
+      <div className="my-1.5 text-[26px] font-bold tracking-tight text-ink">{value}</div>
+      {badge}
+    </div>
+  )
+}
+
+function Delta({ n, invert }: { n: number; invert?: boolean }) {
+  if (Math.round(n) === 0) return <span className="chip-tag">no change</span>
+  // invert: for spending, less is good → down arrow is positive
+  const good = invert ? n < 0 : n > 0
+  return (
+    <span className={`badge ${good ? 'badge-up' : 'badge-down'}`}>
+      {n > 0 ? '▲' : '▼'} {money(Math.abs(n))}
+    </span>
+  )
+}
+
+function Spark({ values }: { values: number[] }) {
+  const min = Math.min(...values), max = Math.max(...values)
+  const span = max - min || 1
+  const h = (v: number) => 20 + ((v - min) / span) * 72 // 20%..92%
+  return (
+    <div className="mt-2 flex h-[60px] items-end gap-[5px]">
+      {values.map((v, i) => (
+        <div key={i} className="flex-1 rounded-t-[5px]"
+          style={{ height: `${h(v)}%`, background: i === values.length - 1
+            ? 'linear-gradient(180deg, var(--accent2), var(--accent))' : 'var(--chip)' }} />
+      ))}
+    </div>
+  )
+}
+
+function Legend() {
+  return (
+    <div className="mb-2 flex gap-4 text-[12px] text-muted">
+      <span><i className="mr-1.5 inline-block h-2 w-2 rounded-[3px] align-[1px]" style={{ background: 'var(--accent)' }} />Income</span>
+      <span><i className="mr-1.5 inline-block h-2 w-2 rounded-[3px] align-[1px]" style={{ background: 'var(--track)' }} />Spending</span>
+    </div>
+  )
+}
+
+function CashflowChart({ flow }: { flow: { m: string; income: number; expense: number }[] }) {
+  const max = Math.max(1, ...flow.flatMap(f => [f.income, f.expense]))
+  return (
+    <div className="flex h-[160px] items-end gap-3 pt-2">
+      {flow.map(f => (
+        <div key={f.m} className="flex flex-1 flex-col items-center gap-1.5">
+          <div className="flex h-[140px] items-end gap-1">
+            <b className="w-[9px] rounded-t-[5px]" title={`Income ${money(f.income)}`}
+              style={{ height: `${(f.income / max) * 100}%`, background: 'linear-gradient(180deg, var(--accent2), var(--accent))' }} />
+            <b className="w-[9px] rounded-t-[5px]" title={`Spending ${money(f.expense)}`}
+              style={{ height: `${(f.expense / max) * 100}%`, background: 'var(--track)' }} />
+          </div>
+          <span className="text-[11px] text-faint">{monthShort(f.m)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function CategoryBar({ name, value, pct }: { name: string; value: number; pct: number }) {
+  const { color, icon } = categoryMeta(name)
+  return (
+    <div className="py-2">
+      <div className="mb-1 flex items-center justify-between text-[13px]">
+        <span className="flex items-center gap-2 text-ink"><span>{icon}</span>{name}</span>
+        <span className="font-semibold tabular-nums text-ink">{money(value)}</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
+        <div className="h-full rounded-full" style={{ width: `${Math.max(6, pct)}%`, background: color }} />
+      </div>
+    </div>
+  )
+}
+
+function ActivityRow({ tx, accounts }: { tx: Transaction; accounts: Record<string, Account> }) {
+  const { color, icon } = categoryMeta(tx.category)
+  const acctId = tx.accountId ?? tx.fromAccountId ?? tx.toAccountId
+  const acct = acctId ? accounts[acctId]?.name ?? '—' : '—'
+  const sign = tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : ''
+  const tone = tx.kind === 'income' ? 'text-pos' : tx.kind === 'expense' ? 'text-neg' : 'text-muted'
+  return (
+    <div className="flex items-center gap-3 py-[9px]">
+      <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[11px] text-[13px] font-bold text-white" style={{ background: color }}>
+        {tx.kind === 'transfer' ? '⇄' : icon}
+      </span>
+      <div className="min-w-0">
+        <div className="truncate font-semibold text-ink">{tx.description || tx.category || tx.kind}</div>
+        <div className="text-[11.5px] text-faint">{(tx.category ?? tx.kind)} · {shortDate(tx.date)} · {acct}</div>
+      </div>
+      <div className={`ml-auto font-semibold tabular-nums ${tone}`}>{sign}{money(tx.amount)}</div>
+    </div>
+  )
+}
+
+function AccountRow({ account, txs }: { account: Account; txs: Transaction[] }) {
+  const b = balance(account, txs)
+  const debt = isDebt(account.type)
+  return (
+    <div className="flex items-center justify-between border-b border-track py-[10px] last:border-0">
+      <div>
+        <div className="font-semibold text-ink">{account.name}</div>
+        <div className="text-[11.5px] text-faint">{ACCOUNT_TYPE_LABEL[account.type]}</div>
+      </div>
+      <div className={`font-bold tabular-nums ${b >= 0 ? (debt ? 'text-neg' : 'text-pos') : 'text-neg'}`}>
+        {money(b)}{debt && <span className="ml-1 text-[11px] font-normal text-faint">owed</span>}
+      </div>
+    </div>
+  )
+}
+
+function SaveCard({ savedPct, prevSavedPct, net, month }: { savedPct: number; prevSavedPct: number; net: number; month: string }) {
+  const up = savedPct >= prevSavedPct
+  const positive = net >= 0
+  return (
+    <div className="card p-[18px] text-white" style={{ background: 'linear-gradient(145deg, var(--accent), var(--accent2))', border: 'none' }}>
+      <h4 className="mb-1.5 text-[16px] font-semibold">{positive ? "You're saving" : 'Overspending'} in {monthShort(month)}</h4>
+      <p className="text-[12.5px] leading-relaxed text-white/90">
+        {positive
+          ? `You saved ${savedPct}% of income${prevSavedPct ? ` — ${up ? 'up from' : 'down from'} ${prevSavedPct}% last month` : ''}.`
+          : `You spent ${money(-net)} more than you earned this month.`}
+      </p>
+      <Link to="/transactions" className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-2 text-[13px] font-semibold hover:bg-white/25">
+        See breakdown →
+      </Link>
+    </div>
+  )
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <div className="py-6 text-center text-[13px] text-faint">{children}</div>
+}
+
+function EmptyState() {
+  return (
+    <div className="mx-auto mt-10 max-w-md">
+      <div className="card p-8 text-center">
+        <div className="mb-3 text-4xl">👋</div>
+        <h2 className="mb-1 text-xl font-bold text-ink">Let's build your honest picture</h2>
+        <p className="mb-5 text-sm text-muted">Add your accounts and their current balances, then log transactions. Everything on your dashboard is derived from them.</p>
+        <Link to="/accounts" className="btn inline-block">Add your first account</Link>
+      </div>
+    </div>
+  )
+}

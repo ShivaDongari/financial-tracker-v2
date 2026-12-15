@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FinTracker v2 — dashboard mockup</title>
+<style>
+  :root { --r: 22px; --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  [data-theme="light"] {
+    --bg1:#cdd0e2; --bg2:#e7e6f1; --bg3:#dfe3f1;
+    --card: rgba(255,255,255,0.80); --card-solid:#ffffff; --card-brd: rgba(255,255,255,0.85);
+    --glass-sh: 0 10px 30px rgba(60,64,120,0.12);
+    --text:#2b2e46; --text2:#7c7fa3; --text3:#a6a8c0;
+    --accent:#6a6eb3; --accent2:#8286c6; --accent-soft:#ececf6;
+    --pos:#2aa77f; --pos-soft:#e5f4ed; --neg:#d75c5f; --neg-soft:#fbe9ea;
+    --chip: rgba(106,110,179,0.10); --track:#e7e7ef;
+  }
+  [data-theme="dark"] {
+    --bg1:#161826; --bg2:#1b1d30; --bg3:#13151f;
+    --card: rgba(38,40,62,0.60); --card-solid:#222438; --card-brd: rgba(255,255,255,0.08);
+    --glass-sh: 0 10px 34px rgba(0,0,0,0.38);
+    --text:#e9eaf5; --text2:#9fa2c0; --text3:#6d6f8e;
+    --accent:#8286c6; --accent2:#9a9ed8; --accent-soft:#272a52;
+    --pos:#43c79a; --pos-soft:#123028; --neg:#e37a7d; --neg-soft:#331b1d;
+    --chip: rgba(130,134,198,0.16); --track:#2a2c44;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:var(--font); color:var(--text); font-size:14px; min-height:100vh;
+    background:
+      radial-gradient(900px 500px at 80% -10%, var(--bg3), transparent 60%),
+      linear-gradient(135deg, var(--bg1), var(--bg2)); }
+  .wrap { max-width:1240px; margin:0 auto; padding:18px 26px 48px; }
+
+  /* top nav */
+  .topnav { display:flex; align-items:center; justify-content:space-between; margin-bottom:26px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:650; font-size:17px; }
+  .brand .mark { width:30px; height:30px; border-radius:9px; background:linear-gradient(135deg,var(--accent),var(--accent2)); display:grid; place-items:center; color:#fff; font-weight:800; }
+  .navpills { display:flex; gap:4px; padding:5px; border-radius:40px; background:var(--card); border:1px solid var(--card-brd); backdrop-filter:blur(14px); box-shadow:var(--glass-sh); }
+  .navpills a { padding:8px 16px; border-radius:40px; text-decoration:none; color:var(--text2); font-weight:550; font-size:13px; display:flex; align-items:center; gap:7px; }
+  .navpills a.active { background:var(--accent); color:#fff; }
+  .navright { display:flex; align-items:center; gap:10px; }
+  .iconbtn { width:38px; height:38px; border-radius:50%; background:var(--card); border:1px solid var(--card-brd); display:grid; place-items:center; color:var(--text2); cursor:pointer; backdrop-filter:blur(14px); }
+  .avatar { width:38px; height:38px; border-radius:50%; background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; display:grid; place-items:center; font-weight:650; font-size:13px; }
+
+  /* greeting */
+  .hello { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:22px; }
+  .hello h1 { font-size:26px; font-weight:680; letter-spacing:-.02em; }
+  .hello .sub { color:var(--text2); margin-top:4px; }
+  .hello .right { display:flex; gap:10px; }
+  .pill { padding:9px 15px; border-radius:30px; background:var(--card); border:1px solid var(--card-brd); color:var(--text2); font-weight:550; font-size:13px; backdrop-filter:blur(14px); display:flex; align-items:center; gap:7px; cursor:pointer; }
+  .pill.solid { background:var(--accent); color:#fff; border-color:transparent; }
+
+  .grid { display:grid; gap:16px; }
+  .r1 { grid-template-columns: 0.9fr 1.1fr 1.1fr 1fr; margin-bottom:16px; }
+  .r2 { grid-template-columns: 1.6fr 1fr 1.1fr; }
+  .card { background:var(--card); border:1px solid var(--card-brd); border-radius:var(--r); padding:18px; backdrop-filter:blur(14px); box-shadow:var(--glass-sh); }
+  .card h3 { font-size:13px; font-weight:600; color:var(--text2); margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; }
+  .card h3 .more { color:var(--text3); font-weight:500; cursor:pointer; }
+  .stackcol { display:flex; flex-direction:column; gap:16px; }
+
+  .stat .lbl { color:var(--text3); font-size:12px; font-weight:600; }
+  .stat .val { font-size:26px; font-weight:720; letter-spacing:-.02em; margin:8px 0 6px; font-variant-numeric:tabular-nums; }
+  .badge { font-size:11px; font-weight:650; padding:3px 9px; border-radius:30px; display:inline-flex; gap:4px; }
+  .badge.up { color:var(--pos); background:var(--pos-soft); } .badge.down { color:var(--neg); background:var(--neg-soft); }
+
+  /* mini sparkline bars */
+  .spark { display:flex; align-items:flex-end; gap:5px; height:60px; margin-top:6px; }
+  .spark i { flex:1; background:var(--chip); border-radius:5px 5px 0 0; }
+  .spark i.hl { background:linear-gradient(180deg,var(--accent2),var(--accent)); }
+
+  /* activity list */
+  .act { display:flex; align-items:center; gap:11px; padding:9px 0; }
+  .act .ava { width:34px; height:34px; border-radius:11px; display:grid; place-items:center; color:#fff; font-weight:700; font-size:13px; }
+  .act .nm { font-weight:600; } .act .mt { color:var(--text3); font-size:11.5px; }
+  .act .amt { margin-left:auto; font-weight:650; font-variant-numeric:tabular-nums; }
+
+  /* promo */
+  .promo { background:linear-gradient(145deg,var(--accent),var(--accent2)); color:#fff; border:none; }
+  .promo h4 { font-size:16px; font-weight:650; margin-bottom:6px; }
+  .promo p { font-size:12.5px; opacity:.9; line-height:1.5; }
+  .promo .go { margin-top:14px; display:inline-flex; align-items:center; gap:7px; background:rgba(255,255,255,0.22); padding:9px 14px; border-radius:30px; font-weight:600; font-size:13px; cursor:pointer; }
+
+  /* big chart */
+  .chartwrap { display:flex; align-items:flex-end; gap:12px; height:160px; padding-top:8px; }
+  .colg { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .bars { display:flex; align-items:flex-end; gap:4px; height:140px; }
+  .bars b { width:9px; border-radius:5px 5px 2px 2px; }
+  .bars b.inc { background:linear-gradient(180deg,var(--accent2),var(--accent)); }
+  .bars b.exp { background:var(--track); }
+  .colg span { color:var(--text3); font-size:11px; }
+  .legend { display:flex; gap:16px; font-size:12px; color:var(--text2); }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:6px; vertical-align:1px; }
+
+  /* accounts */
+  .acc { display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--track); }
+  .acc:last-child { border-bottom:none; } .acc .n { font-weight:600; } .acc .t { color:var(--text3); font-size:11.5px; }
+  .acc .b { font-weight:680; font-variant-numeric:tabular-nums; }
+  .pos { color:var(--pos); } .neg { color:var(--neg); }
+
+  /* ai card */
+  .ai h4 { font-size:15px; font-weight:650; margin-bottom:4px; }
+  .ai p { color:var(--text2); font-size:12.5px; margin-bottom:12px; }
+  .ai .feat { display:flex; align-items:center; gap:9px; color:var(--text2); font-size:12.5px; padding:5px 0; }
+  .ai .feat .ck { color:var(--accent); }
+  .ai .input { margin-top:12px; display:flex; align-items:center; gap:8px; background:var(--card-solid); border:1px solid var(--track); border-radius:30px; padding:8px 8px 8px 14px; }
+  .ai .input input { border:none; background:none; outline:none; flex:1; color:var(--text); font-size:13px; }
+  .ai .input .send { width:30px; height:30px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; }
+  svg.i { width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topnav">
+    <div class="brand"><div class="mark">F</div> FinTracker</div>
+    <div class="navpills">
+      <a class="active" href="#"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="11" width="7" height="10" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> Dashboard</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg> Accounts</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg> Transactions</a>
+      <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-6m5 6V8"/></svg> Cash flow</a>
+    </div>
+    <div class="navright">
+      <div class="iconbtn"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg></div>
+      <div class="avatar">SV</div>
+    </div>
+  </div>
+
+  <div class="hello">
+    <div>
+      <h1>Good morning, Shiva</h1>
+      <div class="sub">Here's your financial picture at a glance.</div>
+    </div>
+    <div class="right">
+      <div class="pill"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg> Dec 1 – Dec 14</div>
+      <div class="pill solid"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg> Export</div>
+    </div>
+  </div>
+
+  <div class="grid r1">
+    <div class="stackcol">
+      <div class="card stat"><div class="lbl">Net worth</div><div class="val">$4,820</div><span class="badge up">▲ 2.1%</span></div>
+      <div class="card stat"><div class="lbl">Spent this month</div><div class="val">$2,260</div><span class="badge down">▼ 5%</span></div>
+    </div>
+    <div class="card">
+      <h3>Net worth trend <span class="more">6 mo</span></h3>
+      <div class="val" style="font-size:22px;font-weight:720">$4,820 <span class="badge up" style="vertical-align:3px">+$1,240</span></div>
+      <div class="spark"><i style="height:40%"></i><i style="height:52%"></i><i style="height:48%"></i><i style="height:66%"></i><i style="height:74%"></i><i class="hl" style="height:92%"></i></div>
+    </div>
+    <div class="card">
+      <h3>Recent activity <span class="more">View all</span></h3>
+      <div class="act"><div class="ava" style="background:#635bff">T</div><div><div class="nm">Trader Joe's</div><div class="mt">Food · Dec 12</div></div><div class="amt neg">-$64.20</div></div>
+      <div class="act"><div class="ava" style="background:#ff9900">A</div><div><div class="nm">Amazon</div><div class="mt">Shopping · Dec 11</div></div><div class="amt neg">-$38.90</div></div>
+      <div class="act"><div class="ava" style="background:#17a673">P</div><div><div class="nm">Payroll</div><div class="mt">Income · Dec 10</div></div><div class="amt pos">+$3,500</div></div>
+      <div class="act"><div class="ava" style="background:#111">U</div><div><div class="nm">Uber</div><div class="mt">Transport · Dec 9</div></div><div class="amt neg">-$18.40</div></div>
+    </div>
+    <div class="card promo">
+      <h4>You're saving more</h4>
+      <p>You saved 35% of income this month — up from 22% in November. Nice momentum.</p>
+      <div class="go">See breakdown <svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div>
+    </div>
+  </div>
+
+  <div class="grid r2">
+    <div class="card">
+      <h3>Income vs spending <span class="more">Monthly ▾</span></h3>
+      <div class="legend" style="margin-bottom:8px"><span><i style="background:var(--accent)"></i>Income</span><span><i style="background:var(--track)"></i>Spending</span></div>
+      <div class="chartwrap">
+        <div class="colg"><div class="bars"><b class="inc" style="height:70%"></b><b class="exp" style="height:52%"></b></div><span>Jul</span></div>
+        <div class="colg"><div class="bars"><b class="inc" style="height:72%"></b><b class="exp" style="height:60%"></b></div><span>Aug</span></div>
+        <div class="colg"><div class="bars"><b class="inc" style="height:68%"></b><b class="exp" style="height:48%"></b></div><span>Sep</span></div>
+        <div class="colg"><div class="bars"><b class="inc" style="height:80%"></b><b class="exp" style="height:62%"></b></div><span>Oct</span></div>
+        <div class="colg"><div class="bars"><b class="inc" style="height:78%"></b><b class="exp" style="height:70%"></b></div><span>Nov</span></div>
+        <div class="colg"><div class="bars"><b class="inc" style="height:100%"></b><b class="exp" style="height:64%"></b></div><span>Dec</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Accounts <span class="more">Manage</span></h3>
+      <div class="acc"><div><div class="n">Chase Checking</div><div class="t">Checking</div></div><div class="b pos">$950</div></div>
+      <div class="acc"><div><div class="n">Ally Savings</div><div class="t">Savings</div></div><div class="b pos">$4,200</div></div>
+      <div class="acc"><div><div class="n">Robinhood</div><div class="t">Investment</div></div><div class="b pos">$1,170</div></div>
+      <div class="acc"><div><div class="n">Chase Freedom</div><div class="t">Credit card</div></div><div class="b neg">$780</div></div>
+      <div class="acc"><div><div class="n">Capital One</div><div class="t">Credit card</div></div><div class="b neg">$720</div></div>
+    </div>
+    <div class="card ai">
+      <div style="width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;color:#fff;margin-bottom:12px"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg></div>
+      <h4>Ask about your money</h4>
+      <p>Your AI assistant knows your accounts and spending.</p>
+      <div class="feat"><span class="ck">✓</span> "How much did I spend on food?"</div>
+      <div class="feat"><span class="ck">✓</span> "Am I saving more than last month?"</div>
+      <div class="feat"><span class="ck">✓</span> Import a statement to add transactions</div>
+      <div class="input"><input placeholder="Ask anything about your finances…" /><div class="send"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg></div></div>
+    </div>
+  </div>
+
+  <div style="position:fixed;bottom:16px;right:16px">
+    <button id="themeBtn" class="iconbtn" title="Toggle light/dark" aria-label="Toggle theme" style="width:44px;height:44px">☾</button>
+  </div>
+</div>
+<script>
+  const btn = document.getElementById('themeBtn'), root = document.documentElement
+  btn.addEventListener('click', () => {
+    const dark = root.getAttribute('data-theme') === 'dark'
+    root.setAttribute('data-theme', dark ? 'light' : 'dark')
+    btn.textContent = dark ? '☾' : '☀'
+  })
+</script>
+</body>
+</html>

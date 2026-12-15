@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { Transaction, TxKind } from '../types'
 import { removeTransaction } from '../data/repo'
-import { money, monthOf, monthLabel } from '../lib/format'
+import { money, monthOf, monthLabel, shortDate } from '../lib/format'
+import { categoryMeta } from '../lib/categories'
 import { TransactionForm } from '../components/TransactionForm'
-import { btn } from '../components/Modal'
 
 export function TransactionsPage() {
   const { uid, accounts, transactions, accountsById } = useData()
@@ -29,13 +29,13 @@ export function TransactionsPage() {
   }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)), [transactions, accFilter, kindFilter, monthFilter, catFilter])
 
   const label = (id?: string) => (id ? accountsById[id]?.name ?? '—' : '')
-  const sel = 'rounded-lg border border-slate-600 bg-slate-950 px-2 py-1.5 text-sm'
+  const sel = 'rounded-lg border border-track bg-[var(--field-bg)] px-2 py-1.5 text-sm text-ink outline-none focus:border-accent'
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Transactions <span className="text-sm text-slate-500">({filtered.length})</span></h2>
-        <button className={btn} onClick={() => setAdding(true)}>+ Add transaction</button>
+        <h2 className="text-lg font-semibold text-ink">Transactions <span className="text-sm text-faint">({filtered.length})</span></h2>
+        <button className="btn" onClick={() => setAdding(true)}>+ Add transaction</button>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -58,41 +58,44 @@ export function TransactionsPage() {
           {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
         </select>
         {(accFilter || kindFilter || catFilter || monthFilter) && (
-          <button className="text-xs text-slate-400 hover:text-slate-100"
+          <button className="text-xs text-muted hover:text-ink"
             onClick={() => { setAccFilter(''); setKindFilter(''); setCatFilter(''); setMonthFilter('') }}>Clear</button>
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-800">
+      <div className="card overflow-hidden !p-0">
         <table className="w-full text-sm">
-          <thead className="bg-slate-900 text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-3 py-2 text-left">Date</th>
-              <th className="px-3 py-2 text-left">Description</th>
-              <th className="px-3 py-2 text-left">Kind</th>
-              <th className="px-3 py-2 text-right">Amount</th>
-              <th className="px-3 py-2 text-left">Account(s)</th>
-              <th className="px-3 py-2"></th>
+          <thead className="text-xs uppercase text-faint">
+            <tr className="border-b border-track">
+              <th className="px-3 py-2.5 text-left font-semibold">Date</th>
+              <th className="px-3 py-2.5 text-left font-semibold">Description</th>
+              <th className="px-3 py-2.5 text-left font-semibold">Kind</th>
+              <th className="px-3 py-2.5 text-right font-semibold">Amount</th>
+              <th className="px-3 py-2.5 text-left font-semibold">Account(s)</th>
+              <th className="px-3 py-2.5"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800">
+          <tbody className="divide-y divide-track">
             {filtered.map(t => (
-              <tr key={t.id} className="hover:bg-slate-900/50">
-                <td className="whitespace-nowrap px-3 py-2 text-slate-400">{t.date}{t.pending && <span title="pending"> ⏳</span>}</td>
-                <td className="px-3 py-2">{t.description || <span className="text-slate-600">—</span>}{t.category && <span className="ml-2 rounded bg-slate-800 px-1.5 py-0.5 text-xs text-slate-400">{t.category}</span>}</td>
-                <td className="px-3 py-2 text-slate-400">{t.kind}</td>
-                <td className={`px-3 py-2 text-right font-medium ${t.kind === 'income' ? 'text-emerald-400' : t.kind === 'expense' ? 'text-red-400' : 'text-slate-300'}`}>
+              <tr key={t.id} className="hover:bg-[var(--chip)]">
+                <td className="whitespace-nowrap px-3 py-2.5 text-muted">{shortDate(t.date)}{t.pending && <span title="pending"> ⏳</span>}</td>
+                <td className="px-3 py-2.5 text-ink">
+                  {t.description || <span className="text-faint">—</span>}
+                  {t.category && <CatChip name={t.category} />}
+                </td>
+                <td className="px-3 py-2.5 capitalize text-muted">{t.kind}</td>
+                <td className={`px-3 py-2.5 text-right font-medium tabular-nums ${t.kind === 'income' ? 'text-pos' : t.kind === 'expense' ? 'text-neg' : 'text-muted'}`}>
                   {t.kind === 'income' ? '+' : t.kind === 'expense' ? '-' : ''}{money(t.amount)}
                 </td>
-                <td className="px-3 py-2 text-slate-400">{t.kind === 'transfer' ? `${label(t.fromAccountId)} → ${label(t.toAccountId)}` : label(t.accountId)}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right">
-                  <button onClick={() => setEditing(t)} className="text-xs text-slate-400 hover:text-slate-100">Edit</button>
-                  <button onClick={() => { if (confirm('Delete this transaction?')) removeTransaction(uid, t.id) }} className="ml-3 text-xs text-red-400 hover:text-red-300">Delete</button>
+                <td className="px-3 py-2.5 text-muted">{t.kind === 'transfer' ? `${label(t.fromAccountId)} → ${label(t.toAccountId)}` : label(t.accountId)}</td>
+                <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                  <button onClick={() => setEditing(t)} className="text-xs text-muted hover:text-ink">Edit</button>
+                  <button onClick={() => { if (confirm('Delete this transaction?')) removeTransaction(uid, t.id) }} className="ml-3 text-xs text-neg hover:opacity-80">Delete</button>
                 </td>
               </tr>
             ))}
             {filtered.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-8 text-center text-slate-500">No transactions{transactions.length > 0 ? ' match the filters' : ' yet'}.</td></tr>
+              <tr><td colSpan={6} className="px-3 py-8 text-center text-faint">No transactions{transactions.length > 0 ? ' match the filters' : ' yet'}.</td></tr>
             )}
           </tbody>
         </table>
@@ -101,5 +104,15 @@ export function TransactionsPage() {
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
       {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
     </div>
+  )
+}
+
+function CatChip({ name }: { name: string }) {
+  const { color } = categoryMeta(name)
+  return (
+    <span className="ml-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+      style={{ background: 'var(--chip)', color: 'var(--text2)' }}>
+      <span className="h-2 w-2 rounded-full" style={{ background: color }} />{name}
+    </span>
   )
 }
