@@ -12,6 +12,13 @@ export function AccountForm({ uid, existing, onClose }: { uid: string; existing?
   const [openingBalance, setOpeningBalance] = useState(String(existing?.openingBalance ?? 0))
   const [openingDate, setOpeningDate] = useState(existing?.openingDate ?? todayISO())
   const [creditLimit, setCreditLimit] = useState(String(existing?.creditLimit ?? ''))
+  const [statementDay, setStatementDay] = useState(String(existing?.statementDay ?? ''))
+  const [dueDay, setDueDay] = useState(String(existing?.dueDay ?? ''))
+
+  const dayOrUndef = (s: string) => {
+    const n = Math.round(Number(s))
+    return isCard(type) && n >= 1 && n <= 31 ? n : undefined
+  }
 
   const save = async () => {
     const account: Account = {
@@ -22,6 +29,8 @@ export function AccountForm({ uid, existing, onClose }: { uid: string; existing?
       openingBalance: Number(openingBalance) || 0,
       openingDate,
       creditLimit: isCard(type) && creditLimit ? Number(creditLimit) : undefined,
+      statementDay: dayOrUndef(statementDay),
+      dueDay: dayOrUndef(dueDay),
       archived: existing?.archived,
     }
     await putAccount(uid, account)
@@ -58,9 +67,19 @@ export function AccountForm({ uid, existing, onClose }: { uid: string; existing?
           </div>
         </div>
         {isCard(type) && (
-          <div>
-            <label className={labelCls}>Credit limit (optional)</label>
-            <input className={field} type="number" value={creditLimit} onChange={e => setCreditLimit(e.target.value)} />
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className={labelCls}>Credit limit</label>
+              <input className={field} type="number" value={creditLimit} onChange={e => setCreditLimit(e.target.value)} placeholder="5000" />
+            </div>
+            <div>
+              <label className={labelCls}>Statement day</label>
+              <input className={field} type="number" min={1} max={31} value={statementDay} onChange={e => setStatementDay(e.target.value)} placeholder="10" />
+            </div>
+            <div>
+              <label className={labelCls}>Due day</label>
+              <input className={field} type="number" min={1} max={31} value={dueDay} onChange={e => setDueDay(e.target.value)} placeholder="28" />
+            </div>
           </div>
         )}
         <div className="flex justify-end gap-2 pt-2">

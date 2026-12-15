@@ -4,6 +4,7 @@ import { useData } from '../data/DataProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { Account, Transaction } from '../types'
 import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory } from '../calc/balances'
+import { cardSummary, utilizationBand, CardSummary } from '../calc/cards'
 import { categoryMeta } from '../lib/categories'
 import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
 import {
@@ -17,6 +18,14 @@ export function DashboardPage() {
   const { user } = useAuth()
   const [month, setMonth] = useState(() => monthOf(todayISO()))
   const [adding, setAdding] = useState(false)
+  const [payCard, setPayCard] = useState<Account | null>(null)
+
+  const cards = useMemo(() => {
+    const today = todayISO()
+    return accounts
+      .filter(a => !a.archived && a.type === 'credit_card')
+      .map(a => ({ account: a, summary: cardSummary(a, transactions, today) }))
+  }, [accounts, transactions])
 
   const active = useMemo(() => accounts.filter(a => !a.archived), [accounts])
   const isCurrentMonth = month === monthOf(todayISO())
@@ -116,6 +125,15 @@ export function DashboardPage() {
         <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} net={d.cf.net} month={month} />
       </div>
 
+      {/* credit cards */}
+      {cards.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {cards.map(({ account, summary }) => (
+            <CardTile key={account.id} account={account} s={summary} onPay={() => setPayCard(account)} />
+          ))}
+        </div>
+      )}
+
       {/* row 2 */}
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr_1.2fr]">
         <Card>
@@ -140,6 +158,54 @@ export function DashboardPage() {
       </div>
 
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
+      {payCard && (
+        <TransactionForm uid={uid} accounts={accounts} onClose={() => setPayCard(null)}
+          prefill={{
+            kind: 'transfer',
+            toAccountId: payCard.id,
+            amount: cardSummary(payCard, transactions, todayISO()).statement
+              ?? balance(payCard, transactions),
+            description: `Payment to ${payCard.name}`,
+          }} />
+      )}
+    </div>
+  )
+}
+
+function CardTile({ account, s, onPay }: { account: Account; s: CardSummary; onPay: () => void }) {
+  const band = utilizationBand(s.utilization)
+  const barColor = band === 'high' ? 'var(--neg)' : band === 'warn' ? '#d78a3a' : 'var(--pos)'
+  const dueAmt = s.statement ?? s.owed
+  return (
+    <div className="card p-[18px]">
+      <div className="mb-2 flex items-start justify-between">
+        <div>
+          <div className="font-semibold text-ink">{account.name}</div>
+          <div className="text-[11.5px] text-faint">{account.institution || 'Credit card'}</div>
+        </div>
+        <button className="btn !px-3 !py-1.5 text-xs" onClick={onPay}>Pay</button>
+      </div>
+
+      <div className="text-[12px] font-semibold text-faint">Current balance</div>
+      <div className="text-[24px] font-bold tabular-nums text-ink">{money(s.owed)}<span className="ml-1 text-xs font-normal text-faint">owed</span></div>
+
+      {s.utilization != null && (
+        <div className="mt-2.5">
+          <div className="mb-1 flex justify-between text-[11.5px] text-muted">
+            <span>Utilization</span><span className="font-semibold">{s.utilization}%{s.available != null && <span className="ml-1 font-normal text-faint">· {money(s.available)} available</span>}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
+            <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.max(2, s.utilization))}%`, background: barColor }} />
+          </div>
+        </div>
+      )}
+
+      {(s.statement != null || s.dueDate) && (
+        <div className="mt-3 flex items-center justify-between rounded-xl px-3 py-2 text-[12.5px]" style={{ background: 'var(--chip)' }}>
+          <span className="text-muted">{s.statement != null ? 'Statement due' : 'Due'}</span>
+          <span className="font-semibold text-ink">{money(dueAmt)}{s.dueDate && <span className="ml-1 font-normal text-faint">by {shortDate(s.dueDate)}</span>}</span>
+        </div>
+      )}
     </div>
   )
 }

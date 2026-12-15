@@ -5,19 +5,20 @@ import { todayISO } from '../lib/format'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
 import { CATEGORIES } from '../lib/categories'
 
-export function TransactionForm({ uid, accounts, existing, onClose }: {
-  uid: string; accounts: Account[]; existing?: Transaction; onClose: () => void
+export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
+  uid: string; accounts: Account[]; existing?: Transaction; prefill?: Partial<Transaction>; onClose: () => void
 }) {
-  const [kind, setKind] = useState<TxKind>(existing?.kind ?? 'expense')
-  const [amount, setAmount] = useState(String(existing?.amount ?? ''))
-  const [date, setDate] = useState(existing?.date ?? todayISO())
-  const [description, setDescription] = useState(existing?.description ?? '')
-  const [category, setCategory] = useState(existing?.category ?? '')
-  const [accountId, setAccountId] = useState(existing?.accountId ?? '')
-  const [fromAccountId, setFromAccountId] = useState(existing?.fromAccountId ?? '')
-  const [toAccountId, setToAccountId] = useState(existing?.toAccountId ?? '')
-  const [counterparty, setCounterparty] = useState(existing?.counterparty ?? '')
-  const [pending, setPending] = useState(existing?.pending ?? false)
+  const seed = existing ?? prefill ?? {}
+  const [kind, setKind] = useState<TxKind>(seed.kind ?? 'expense')
+  const [amount, setAmount] = useState(seed.amount != null ? String(seed.amount) : '')
+  const [date, setDate] = useState(seed.date ?? todayISO())
+  const [description, setDescription] = useState(seed.description ?? '')
+  const [category, setCategory] = useState(seed.category ?? '')
+  const [accountId, setAccountId] = useState(seed.accountId ?? '')
+  const [fromAccountId, setFromAccountId] = useState(seed.fromAccountId ?? '')
+  const [toAccountId, setToAccountId] = useState(seed.toAccountId ?? '')
+  const [counterparty, setCounterparty] = useState(seed.counterparty ?? '')
+  const [pending, setPending] = useState(seed.pending ?? false)
 
   const active = accounts.filter(a => !a.archived)
   const opts = active.map(a => <option key={a.id} value={a.id}>{a.name}</option>)

@@ -17,6 +17,10 @@ export interface Account {
   openingDate: string
   /** Credit cards only. */
   creditLimit?: number
+  /** Credit cards: day of month the statement closes (1–31). Drives statement balance. */
+  statementDay?: number
+  /** Credit cards: day of month payment is due (1–31). Drives "what's due soon". */
+  dueDay?: number
   archived?: boolean
 }
 
