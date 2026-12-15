@@ -5,6 +5,7 @@ import { Layout } from './components/Layout'
 import { DashboardPage } from './pages/Dashboard'
 import { AccountsPage } from './pages/Accounts'
 import { TransactionsPage } from './pages/Transactions'
+import { BillsPage } from './pages/Bills'
 
 export default function App() {
   return (
@@ -44,6 +45,7 @@ function Shell() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/accounts" element={<AccountsPage />} />
             <Route path="/transactions" element={<TransactionsPage />} />
+            <Route path="/bills" element={<BillsPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Routes>

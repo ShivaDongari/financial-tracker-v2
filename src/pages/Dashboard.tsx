@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { Account, Transaction } from '../types'
 import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory } from '../calc/balances'
 import { cardSummary, utilizationBand, CardSummary } from '../calc/cards'
+import { upcomingDues, DueItem } from '../calc/dues'
 import { categoryMeta } from '../lib/categories'
 import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
 import {
@@ -14,7 +15,7 @@ import {
 import { TransactionForm } from '../components/TransactionForm'
 
 export function DashboardPage() {
-  const { uid, accounts, transactions, accountsById } = useData()
+  const { uid, accounts, transactions, recurring, accountsById } = useData()
   const { user } = useAuth()
   const [month, setMonth] = useState(() => monthOf(todayISO()))
   const [adding, setAdding] = useState(false)
@@ -26,6 +27,10 @@ export function DashboardPage() {
       .filter(a => !a.archived && a.type === 'credit_card')
       .map(a => ({ account: a, summary: cardSummary(a, transactions, today) }))
   }, [accounts, transactions])
+
+  const dues = useMemo(
+    () => upcomingDues(recurring, accounts, transactions, todayISO()),
+    [recurring, accounts, transactions])
 
   const active = useMemo(() => accounts.filter(a => !a.archived), [accounts])
   const isCurrentMonth = month === monthOf(todayISO())
@@ -125,9 +130,10 @@ export function DashboardPage() {
         <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} net={d.cf.net} month={month} />
       </div>
 
-      {/* credit cards */}
-      {cards.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* obligations: what's due soon + credit cards */}
+      {(dues.length > 0 || cards.length > 0) && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          {dues.length > 0 && <DueSoonCard items={dues} />}
           {cards.map(({ account, summary }) => (
             <CardTile key={account.id} account={account} s={summary} onPay={() => setPayCard(account)} />
           ))}
@@ -163,8 +169,10 @@ export function DashboardPage() {
           prefill={{
             kind: 'transfer',
             toAccountId: payCard.id,
-            amount: cardSummary(payCard, transactions, todayISO()).statement
-              ?? balance(payCard, transactions),
+            amount: (() => {
+              const cs = cardSummary(payCard, transactions, todayISO())
+              return cs.statement && cs.statement > 0 ? cs.statement : cs.owed
+            })(),
             description: `Payment to ${payCard.name}`,
           }} />
       )}
@@ -172,10 +180,38 @@ export function DashboardPage() {
   )
 }
 
+function DueSoonCard({ items }: { items: DueItem[] }) {
+  const total = items.reduce((s, i) => s + i.amount, 0)
+  return (
+    <div className="card p-[18px]">
+      <CardHead title="What's due soon" aside={<Link to="/bills" className="hover:text-ink">Bills</Link>} />
+      {items.map(i => (
+        <div key={i.kind + i.id} className="flex items-center gap-3 py-[9px]">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-[13px]" style={{ background: 'var(--chip)' }}>
+            {i.kind === 'card' ? '💳' : '🧾'}
+          </span>
+          <div className="min-w-0">
+            <div className="truncate font-semibold text-ink">{i.label}</div>
+            <div className="text-[11.5px] text-faint">{i.sublabel ? i.sublabel + ' · ' : ''}{shortDate(i.date)}</div>
+          </div>
+          <div className="ml-auto text-right">
+            <div className="font-semibold tabular-nums text-ink">{money(i.amount)}</div>
+            {i.status === 'overdue' && <div className="text-[11px] font-semibold text-neg">overdue</div>}
+          </div>
+        </div>
+      ))}
+      <div className="mt-2 flex items-center justify-between border-t border-track pt-2.5 text-sm">
+        <span className="text-muted">Total due</span>
+        <span className="font-bold tabular-nums text-ink">{money(total)}</span>
+      </div>
+    </div>
+  )
+}
+
 function CardTile({ account, s, onPay }: { account: Account; s: CardSummary; onPay: () => void }) {
   const band = utilizationBand(s.utilization)
   const barColor = band === 'high' ? 'var(--neg)' : band === 'warn' ? '#d78a3a' : 'var(--pos)'
-  const dueAmt = s.statement ?? s.owed
+  const dueAmt = s.statement && s.statement > 0 ? s.statement : s.owed
   return (
     <div className="card p-[18px]">
       <div className="mb-2 flex items-start justify-between">

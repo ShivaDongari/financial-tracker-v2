@@ -14,10 +14,11 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { firestore } from '../firebase'
-import { Account, Transaction } from '../types'
+import { Account, RecurringBill, Transaction } from '../types'
 
 const accCol = (uid: string) => collection(firestore, 'users', uid, 'v2_accounts')
 const txCol = (uid: string) => collection(firestore, 'users', uid, 'v2_transactions')
+const billCol = (uid: string) => collection(firestore, 'users', uid, 'v2_recurring')
 
 export const newId = (): string => crypto.randomUUID()
 
@@ -27,6 +28,9 @@ export function subscribeAccounts(uid: string, cb: (accounts: Account[]) => void
 }
 export function subscribeTransactions(uid: string, cb: (txs: Transaction[]) => void) {
   return onSnapshot(txCol(uid), snap => cb(snap.docs.map(d => d.data() as Transaction)))
+}
+export function subscribeRecurring(uid: string, cb: (bills: RecurringBill[]) => void) {
+  return onSnapshot(billCol(uid), snap => cb(snap.docs.map(d => d.data() as RecurringBill)))
 }
 
 // ---- the single write path ----
@@ -50,6 +54,12 @@ export async function removeAccount(uid: string, id: string): Promise<void> {
 }
 export async function removeTransaction(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(txCol(uid), id))
+}
+export async function putRecurring(uid: string, bill: RecurringBill): Promise<void> {
+  await setDoc(doc(billCol(uid), bill.id), bill)
+}
+export async function removeRecurring(uid: string, id: string): Promise<void> {
+  await deleteDoc(doc(billCol(uid), id))
 }
 
 /** Import dedup: has a transaction with this bank-provided id already landed? */
