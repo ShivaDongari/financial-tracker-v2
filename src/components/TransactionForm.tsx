@@ -91,23 +91,41 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
             <p className="text-xs text-slate-500">Lending to a friend? Make a “receivable” account for them and transfer into it.</p>
           </>
         ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelCls}>Account</label>
-              <select className={field} value={accountId} onChange={e => setAccountId(e.target.value)}>
-                <option value="">—</option>{opts}
-              </select>
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={labelCls}>Account</label>
+                <select className={field} value={accountId} onChange={e => setAccountId(e.target.value)}>
+                  <option value="">—</option>{opts}
+                </select>
+              </div>
+              <div>
+                <label className={labelCls}>Category</label>
+                <input className={field} value={category} onChange={e => setCategory(e.target.value)} placeholder="Pick below or type your own" list="ft-categories" />
+                <datalist id="ft-categories">
+                  {CATEGORIES.filter(c => kind === 'income' ? c.kind === 'income' : c.kind === 'spending').map(c => (
+                    <option key={c.name} value={c.name} />
+                  ))}
+                </datalist>
+              </div>
             </div>
-            <div>
-              <label className={labelCls}>Category</label>
-              <input className={field} value={category} onChange={e => setCategory(e.target.value)} placeholder="Food & dining" list="ft-categories" />
-              <datalist id="ft-categories">
-                {CATEGORIES.filter(c => kind === 'income' ? c.kind === 'income' : c.kind === 'spending').map(c => (
-                  <option key={c.name} value={c.name} />
-                ))}
-              </datalist>
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIES.filter(c => kind === 'income' ? c.kind === 'income' : c.kind === 'spending').map(c => {
+                const selected = category.trim().toLowerCase() === c.name.toLowerCase()
+                return (
+                  <button
+                    type="button"
+                    key={c.name}
+                    onClick={() => setCategory(selected ? '' : c.name)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs transition ${selected ? 'border-accent bg-accent/15 text-accent' : 'border-track text-muted hover:border-accent/50'}`}
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ background: c.color }} />
+                    {c.icon} {c.name}
+                  </button>
+                )
+              })}
             </div>
-          </div>
+          </>
         )}
 
         <div className="grid grid-cols-2 gap-3">
