@@ -25,6 +25,22 @@ export interface Candidate {
   tx: Transaction
   duplicate: boolean
   include: boolean
+  /** Description named the account holder → this is money between the user's OWN accounts. */
+  selfTransfer?: boolean
+}
+
+/**
+ * A description that names the account holder (e.g. "SHIVA DONGARI") is money moving
+ * between the user's OWN accounts — a self-transfer, NOT income/expense. The bank only
+ * knows the sign, so without this the importer would mis-tag it. Case-insensitive,
+ * substring match on the (trimmed, non-empty) names.
+ */
+export function matchesSelfName(description: string, names: string[]): boolean {
+  const d = description.toLowerCase()
+  return names.some(n => {
+    const t = n.trim().toLowerCase()
+    return t.length > 0 && d.includes(t)
+  })
 }
 
 /** OFX TRNAMT follows the account sign; apply the convention so negative = outflow. */
@@ -66,6 +82,11 @@ export interface BuildOpts {
   existing: Set<string>
   newId: () => string
   now?: string
+  /** Names identifying the account holder; a matching row becomes a self-transfer (ISS-1). */
+  selfNames?: string[]
+  /** The user's OTHER own account that self-transfers move to/from. Required to convert
+   *  a detected self-transfer into an actual transfer; without it the row is only flagged. */
+  selfCounterpartId?: string
 }
 
 /**
@@ -76,29 +97,49 @@ export interface BuildOpts {
  */
 export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
   const now = opts.now ?? new Date().toISOString()
+  const names = opts.selfNames ?? []
+  const counterpartId = opts.selfCounterpartId
   const seen = new Set<string>()
   const out: Candidate[] = []
   for (const r of rows) {
     const amount = round(Math.abs(r.amount))
     if (amount === 0) continue
-    const kind: 'expense' | 'income' = r.amount < 0 ? 'expense' : 'income'
     const externalId = r.externalId
       ?? `csv:${opts.account.id}:${hashId(`${r.date}|${amount}|${r.description.toLowerCase()}`)}`
     const duplicate = opts.existing.has(externalId) || seen.has(externalId)
     seen.add(externalId)
-    const tx: Transaction = {
+    const selfTransfer = matchesSelfName(r.description, names)
+    const base = {
       id: opts.newId(),
       date: r.date,
-      kind,
-      description: r.description || (kind === 'expense' ? 'Expense' : 'Income'),
       amount,
-      accountId: opts.account.id,
-      category: kind === 'expense' ? guessCategory(r.description) : undefined,
       externalId,
       importBatchId: opts.batchId,
       createdAt: now,
     }
-    out.push({ tx, duplicate, include: !duplicate })
+
+    let tx: Transaction
+    if (selfTransfer && counterpartId && counterpartId !== opts.account.id) {
+      // Convert to a real transfer. Negative cash = money LEFT the imported account.
+      const leftAccount = r.amount < 0
+      tx = {
+        ...base,
+        kind: 'transfer',
+        description: r.description || 'Transfer',
+        fromAccountId: leftAccount ? opts.account.id : counterpartId,
+        toAccountId: leftAccount ? counterpartId : opts.account.id,
+      }
+    } else {
+      const kind: 'expense' | 'income' = r.amount < 0 ? 'expense' : 'income'
+      tx = {
+        ...base,
+        kind,
+        description: r.description || (kind === 'expense' ? 'Expense' : 'Income'),
+        accountId: opts.account.id,
+        category: kind === 'expense' ? guessCategory(r.description) : undefined,
+      }
+    }
+    out.push({ tx, duplicate, include: !duplicate, selfTransfer })
   }
   return out
 }

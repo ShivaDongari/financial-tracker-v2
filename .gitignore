@@ -6,3 +6,6 @@ dist-ssr
 .env.local
 .DS_Store
 coverage
+
+# Local-only working notes (may reference real transactions — never commit; repo is public)
+/local-notes/
