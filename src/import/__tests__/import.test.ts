@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseCsv, parseDate, parseAmount, parseOfx, detectFormat, hashId } from '../parse'
-import { ofxToRows, csvToRows, buildCandidates, CsvMapping } from '../candidates'
+import { ofxToRows, csvToRows, buildCandidates, matchesSelfName, CsvMapping } from '../candidates'
 import { guessCategory } from '../categoryGuess'
 import { Account } from '../../types'
 
@@ -108,6 +108,49 @@ describe('CSV import — split debit/credit columns', () => {
     const cands = build(csvToRows(parseCsv(csv), mapping, 'out-negative', true))
     expect(cands[0].tx).toMatchObject({ kind: 'expense', amount: 40, category: 'Fees & charges' })
     expect(cands[1].tx).toMatchObject({ kind: 'income', amount: 500 })
+  })
+})
+
+describe('self-transfer detection (ISS-1)', () => {
+  const SELF = `Date,Description,Amount
+12/14/2026,ZELLE PAYMENT TO SHIVA DONGARI JPM99,-200.00
+12/01/2026,Zelle payment from SHIVA DONGARI HNA0,400.00
+12/03/2026,Zelle payment to SRAVAN JAGGALA,-600.00`
+  const mapping: CsvMapping = { dateCol: 0, descCol: 1, mode: 'single', amountCol: 2 }
+  const rows = () => csvToRows(parseCsv(SELF), mapping, 'out-negative', true)
+
+  it('matchesSelfName is a case-insensitive substring match', () => {
+    expect(matchesSelfName('ZELLE PAYMENT TO SHIVA DONGARI JPM99', ['Shiva Dongari'])).toBe(true)
+    expect(matchesSelfName('Zelle payment to SRAVAN JAGGALA', ['Shiva Dongari'])).toBe(false)
+    expect(matchesSelfName('anything', ['', '  '])).toBe(false) // blank names never match
+  })
+
+  it('flags self rows but leaves them income/expense without a counterpart account', () => {
+    const cands = buildCandidates(rows(), { account: bank, batchId: 'b1', existing: new Set(), newId, selfNames: ['SHIVA DONGARI'] })
+    expect(cands[0]).toMatchObject({ selfTransfer: true, tx: { kind: 'expense' } }) // not converted yet
+    expect(cands[2].selfTransfer).toBe(false) // friend Zelle untouched
+  })
+
+  it('converts self rows to transfers with correct direction when a counterpart is given', () => {
+    const cands = buildCandidates(rows(), {
+      account: bank, batchId: 'b1', existing: new Set(), newId,
+      selfNames: ['SHIVA DONGARI'], selfCounterpartId: 'bmo',
+    })
+    // money LEFT this account → from = imported account, to = counterpart
+    expect(cands[0].tx).toMatchObject({ kind: 'transfer', amount: 200, fromAccountId: bank.id, toAccountId: 'bmo' })
+    expect(cands[0].tx.accountId).toBeUndefined()
+    // money came IN → from = counterpart, to = imported account
+    expect(cands[1].tx).toMatchObject({ kind: 'transfer', amount: 400, fromAccountId: 'bmo', toAccountId: bank.id })
+    // friend Zelle stays an expense
+    expect(cands[2].tx).toMatchObject({ kind: 'expense', amount: 600 })
+  })
+
+  it('ignores a counterpart equal to the imported account (no self-to-self transfer)', () => {
+    const cands = buildCandidates(rows(), {
+      account: bank, batchId: 'b1', existing: new Set(), newId,
+      selfNames: ['SHIVA DONGARI'], selfCounterpartId: bank.id,
+    })
+    expect(cands[0].tx.kind).toBe('expense')
   })
 })
 

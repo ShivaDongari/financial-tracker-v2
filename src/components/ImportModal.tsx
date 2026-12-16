@@ -25,10 +25,26 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
   const [overrides, setOverrides] = useState<Record<string, boolean>>({})
   const [committing, setCommitting] = useState(false)
   const [doneCount, setDoneCount] = useState<number | null>(null)
+  // ISS-1: self-transfer detection by account-holder name (remembered across imports).
+  const [selfNames, setSelfNamesState] = useState<string>(() => {
+    try { return localStorage.getItem('ft_self_names') ?? '' } catch { return '' }
+  })
+  const [selfCounterpartId, setSelfCounterpartId] = useState('')
+  const setSelfNames = (v: string) => {
+    setSelfNamesState(v)
+    try { localStorage.setItem('ft_self_names', v) } catch { /* ignore */ }
+  }
 
   const batchId = useRef(newId()).current
   const active = accounts.filter(a => !a.archived)
   const account = active.find(a => a.id === accountId)
+  const selfNamesArr = useMemo(
+    () => selfNames.split(',').map(s => s.trim()).filter(Boolean),
+    [selfNames],
+  )
+  // Candidate "other" accounts a self-transfer could move to/from (not the import target).
+  const otherAccounts = active.filter(a => a.id !== accountId)
+  const nameOf = (id?: string) => accounts.find(a => a.id === id)?.name ?? '—'
 
   const ingest = (raw: string) => {
     const fmt = detectFormat(raw)
@@ -71,13 +87,17 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
 
   const candidates: Candidate[] = useMemo(() => {
     if (!account) return []
-    return buildCandidates(rawRows, { account, batchId, existing, newId })
-  }, [rawRows, account, existing, batchId])
+    return buildCandidates(rawRows, {
+      account, batchId, existing, newId,
+      selfNames: selfNamesArr, selfCounterpartId,
+    })
+  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId])
 
   const included = (c: Candidate) => overrides[c.tx.id] ?? c.include
   const newCount = candidates.filter(c => !c.duplicate).length
   const dupCount = candidates.length - newCount
   const selected = candidates.filter(included)
+  const selfCount = candidates.filter(c => c.selfTransfer).length
 
   const header = hasHeader && csvRows[0] ? csvRows[0] : (csvRows[0]?.map((_, i) => `Column ${i + 1}`) ?? [])
   const colOpts = header.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)
@@ -177,6 +197,39 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
               </div>
             )}
 
+            {/* self-transfer detection (ISS-1) */}
+            {text && (
+              <div className="rounded-xl border border-track p-3">
+                <label className={labelCls}>Self-transfers (money between your own accounts)</label>
+                <p className="mb-2 text-xs text-faint">
+                  Rows whose description contains your name are transfers between your accounts, not income/expense.
+                  List the name(s) as they appear on statements (comma-separated).
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    className={field}
+                    placeholder="e.g. SHIVA DONGARI"
+                    value={selfNames}
+                    onChange={e => setSelfNames(e.target.value)}
+                  />
+                  {selfNamesArr.length > 0 && (
+                    <select className={field} value={selfCounterpartId} onChange={e => setSelfCounterpartId(e.target.value)}>
+                      <option value="">— move them to/from… —</option>
+                      {otherAccounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </select>
+                  )}
+                </div>
+                {account && selfCount > 0 && (
+                  <p className={`mt-2 text-xs ${selfCounterpartId ? 'text-accent' : 'text-neg'}`}>
+                    {selfCount} self-transfer{selfCount === 1 ? '' : 's'} detected
+                    {selfCounterpartId
+                      ? ` → ${nameOf(selfCounterpartId)}`
+                      : ' — choose the counterpart account to convert them'}
+                  </p>
+                )}
+              </div>
+            )}
+
             {/* preview */}
             {text && !account && <p className="text-sm text-muted">Choose an account to preview the transactions.</p>}
             {account && (
@@ -203,9 +256,18 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
                           <tr key={c.tx.id} className={c.duplicate ? 'opacity-45' : ''}>
                             <td className="px-2 py-1.5"><input type="checkbox" checked={included(c)} onChange={e => setOverrides(o => ({ ...o, [c.tx.id]: e.target.checked }))} /></td>
                             <td className="whitespace-nowrap px-2 py-1.5 text-muted">{shortDate(c.tx.date)}</td>
-                            <td className="px-2 py-1.5 text-ink">{c.tx.description}{c.duplicate && <span className="ml-2 text-xs text-faint">already imported</span>}</td>
-                            <td className="px-2 py-1.5">{c.tx.category && <span className="inline-flex items-center gap-1 text-xs text-muted"><span className="h-2 w-2 rounded-full" style={{ background: m.color }} />{c.tx.category}</span>}</td>
-                            <td className={`whitespace-nowrap px-2 py-1.5 text-right font-medium tabular-nums ${c.tx.kind === 'income' ? 'text-pos' : 'text-neg'}`}>{c.tx.kind === 'income' ? '+' : '-'}{money(c.tx.amount)}</td>
+                            <td className="px-2 py-1.5 text-ink">
+                              {c.tx.description}
+                              {c.tx.kind === 'transfer' && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">⇄ transfer</span>}
+                              {c.tx.kind !== 'transfer' && c.selfTransfer && <span className="ml-2 text-xs text-neg">self-transfer? pick a counterpart account</span>}
+                              {c.duplicate && <span className="ml-2 text-xs text-faint">already imported</span>}
+                            </td>
+                            <td className="px-2 py-1.5">
+                              {c.tx.kind === 'transfer'
+                                ? <span className="text-xs text-muted">{nameOf(c.tx.fromAccountId)} → {nameOf(c.tx.toAccountId)}</span>
+                                : c.tx.category && <span className="inline-flex items-center gap-1 text-xs text-muted"><span className="h-2 w-2 rounded-full" style={{ background: m.color }} />{c.tx.category}</span>}
+                            </td>
+                            <td className={`whitespace-nowrap px-2 py-1.5 text-right font-medium tabular-nums ${c.tx.kind === 'transfer' ? 'text-muted' : c.tx.kind === 'income' ? 'text-pos' : 'text-neg'}`}>{c.tx.kind === 'transfer' ? '⇄ ' : c.tx.kind === 'income' ? '+' : '-'}{money(c.tx.amount)}</td>
                           </tr>
                         )
                       })}
