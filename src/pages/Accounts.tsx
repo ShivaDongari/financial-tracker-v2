@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { Account, Transaction } from '../types'
-import { balance, isDebt, netWorth } from '../calc/balances'
+import { balance, isDebt, netWorth, balanceByCounterparty } from '../calc/balances'
 import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
 import { putAccount, removeAccount } from '../data/repo'
 import { money } from '../lib/format'
@@ -54,6 +54,7 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit }: {
   title: string; accounts: Account[]; transactions: Transaction[]
   uid: string; onEdit: (a: Account) => void
 }) {
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   if (accounts.length === 0) return null
   return (
     <div>
@@ -62,26 +63,61 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit }: {
         {accounts.map(a => {
           const b = balance(a, transactions)
           const debt = isDebt(a.type)
+          // ISS-6: per-person breakdown for Borrowed (loan) / Lent (receivable) accounts.
+          const perPerson = (a.type === 'loan' || a.type === 'receivable') ? balanceByCounterparty(a, transactions) : []
+          const canExpand = perPerson.length > 0
+          const isOpen = !!expanded[a.id]
           return (
-            <div key={a.id} className={`flex items-center justify-between px-4 py-3 ${a.archived ? 'opacity-50' : ''}`}>
-              <div>
-                <div className="font-medium text-ink">{a.name} {a.archived && <span className="text-xs text-faint">(archived)</span>}</div>
-                <div className="text-xs text-faint">{ACCOUNT_TYPE_LABEL[a.type]}{a.institution ? ` · ${a.institution}` : ''}</div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className={`text-right font-semibold tabular-nums ${b >= 0 ? (debt ? 'text-neg' : 'text-pos') : 'text-neg'}`}>
-                  {money(b)}{debt ? <span className="ml-1 text-xs font-normal text-faint">owed</span> : ''}
+            <div key={a.id} className={a.archived ? 'opacity-50' : ''}>
+              <div className="flex items-center justify-between px-4 py-3">
+                <div className="flex items-center gap-2">
+                  {canExpand && (
+                    <button
+                      onClick={() => setExpanded(e => ({ ...e, [a.id]: !e[a.id] }))}
+                      className="text-xs text-faint hover:text-ink"
+                      aria-label={isOpen ? 'Collapse' : 'Expand'}
+                    >{isOpen ? '▾' : '▸'}</button>
+                  )}
+                  <div>
+                    <div className="font-medium text-ink">{a.name} {a.archived && <span className="text-xs text-faint">(archived)</span>}</div>
+                    <div className="text-xs text-faint">
+                      {ACCOUNT_TYPE_LABEL[a.type]}{a.institution ? ` · ${a.institution}` : ''}
+                      {canExpand && <> · {perPerson.length} {perPerson.length === 1 ? 'person' : 'people'}</>}
+                    </div>
+                  </div>
                 </div>
-                <button onClick={() => onEdit(a)} className="text-xs text-muted hover:text-ink">Edit</button>
-                <button
-                  onClick={() => putAccount(uid, { ...a, archived: !a.archived })}
-                  className="text-xs text-muted hover:text-ink"
-                >{a.archived ? 'Restore' : 'Archive'}</button>
-                <button
-                  onClick={() => { if (confirm(`Delete "${a.name}"? Its transactions stay but will be orphaned.`)) removeAccount(uid, a.id) }}
-                  className="text-xs text-neg hover:opacity-80"
-                >Delete</button>
+                <div className="flex items-center gap-3">
+                  <div className={`text-right font-semibold tabular-nums ${b >= 0 ? (debt ? 'text-neg' : 'text-pos') : 'text-neg'}`}>
+                    {money(b)}{debt ? <span className="ml-1 text-xs font-normal text-faint">owed</span> : ''}
+                  </div>
+                  <button onClick={() => onEdit(a)} className="text-xs text-muted hover:text-ink">Edit</button>
+                  <button
+                    onClick={() => putAccount(uid, { ...a, archived: !a.archived })}
+                    className="text-xs text-muted hover:text-ink"
+                  >{a.archived ? 'Restore' : 'Archive'}</button>
+                  <button
+                    onClick={() => { if (confirm(`Delete "${a.name}"? Its transactions stay but will be orphaned.`)) removeAccount(uid, a.id) }}
+                    className="text-xs text-neg hover:opacity-80"
+                  >Delete</button>
+                </div>
               </div>
+              {canExpand && isOpen && (
+                <div className="space-y-1 border-t border-track bg-black/10 px-4 py-2 pl-10">
+                  {perPerson.map(p => (
+                    <div key={p.counterparty} className="flex items-center justify-between text-sm">
+                      <span className="text-muted">{p.counterparty}</span>
+                      <span className="tabular-nums text-ink">
+                        {money(Math.abs(p.amount))}
+                        <span className="ml-1 text-xs text-faint">
+                          {debt
+                            ? (p.amount >= 0 ? 'you owe' : 'owes you')
+                            : (p.amount >= 0 ? 'owes you' : 'you owe')}
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )
         })}

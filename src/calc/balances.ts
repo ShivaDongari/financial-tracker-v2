@@ -66,6 +66,29 @@ export function accountsMissingTx(
   return accounts.filter(a => ids.has(a.id) && tx.date < a.openingDate)
 }
 
+/**
+ * ISS-6: split ONE account's balance by counterparty (who you owe / who owes you), derived
+ * from each transaction's `counterparty` field. For a Borrowed (loan) or Lent (receivable)
+ * account this is the per-person breakdown. Transactions with no counterparty bucket under
+ * '(unspecified)'. Only legs dated ≥ openingDate count (same rule as balance()); the account's
+ * openingBalance is NOT attributed to anyone, so for an account opened at 0 (Borrowed/Lent)
+ * the parts sum to the balance. Returns non-zero nets, largest magnitude first.
+ */
+export function balanceByCounterparty(account: Account, txs: Transaction[]): { counterparty: string; amount: number }[] {
+  const map = new Map<string, number>()
+  for (const tx of txs) {
+    if (tx.date < account.openingDate) continue
+    const e = txEffectOnAccount(tx, account)
+    if (e === 0) continue
+    const key = tx.counterparty?.trim() || '(unspecified)'
+    map.set(key, round((map.get(key) ?? 0) + e))
+  }
+  return [...map.entries()]
+    .map(([counterparty, amount]) => ({ counterparty, amount }))
+    .filter(x => x.amount !== 0)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+}
+
 /** Net worth = Σ asset balances − Σ debt balances. Receivables count as assets. */
 export function netWorth(accounts: Account[], txs: Transaction[]): number {
   let assets = 0
