@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
 import { Account } from '../types'
-import { newId, putTransactions } from '../data/repo'
+import { newId, putTransactions, putAccount } from '../data/repo'
 import { detectFormat, parseCsv, parseOfx } from '../import/parse'
 import {
   ofxToRows, csvToRows, buildCandidates, Candidate, CsvMapping, SignConvention,
 } from '../import/candidates'
+import { accountsMissingTx } from '../calc/balances'
 import { money, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { field, labelCls, btn, btnGhost } from './Modal'
@@ -98,6 +99,31 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
   const dupCount = candidates.length - newCount
   const selected = candidates.filter(included)
   const selfCount = candidates.filter(c => c.selfTransfer).length
+
+  // ISS-4 (import path): selected rows dated before an involved account's opening date
+  // are silently dropped by the balance calc — they import but never count. Summarize the
+  // affected accounts + earliest offending date so we can warn and offer to backdate.
+  const missingByAccount = useMemo(() => {
+    const m = new Map<string, { account: Account; count: number; earliest: string }>()
+    for (const c of selected) {
+      for (const a of accountsMissingTx(c.tx, accounts)) {
+        const cur = m.get(a.id)
+        if (cur) { cur.count++; if (c.tx.date < cur.earliest) cur.earliest = c.tx.date }
+        else m.set(a.id, { account: a, count: 1, earliest: c.tx.date })
+      }
+    }
+    return [...m.values()]
+  }, [selected, accounts])
+
+  const [backdating, setBackdating] = useState(false)
+  const backdateOpenings = async () => {
+    setBackdating(true)
+    try {
+      for (const { account: a, earliest } of missingByAccount) {
+        if (earliest < a.openingDate) await putAccount(uid, { ...a, openingDate: earliest })
+      }
+    } finally { setBackdating(false) }
+  }
 
   const header = hasHeader && csvRows[0] ? csvRows[0] : (csvRows[0]?.map((_, i) => `Column ${i + 1}`) ?? [])
   const colOpts = header.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)
@@ -276,6 +302,26 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
                   </table>
                 </div>
               </>
+            )}
+
+            {missingByAccount.length > 0 && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <p className="font-medium text-amber-300">⚠ Some rows are dated before an account opened</p>
+                <ul className="mt-1 space-y-0.5 text-muted">
+                  {missingByAccount.map(({ account: a, count, earliest }) => (
+                    <li key={a.id}>
+                      <span className="text-ink">{a.name}</span> opened {shortDate(a.openingDate)} — {count} selected row{count === 1 ? '' : 's'} dated before that
+                      (earliest {shortDate(earliest)}) won’t count toward its balance.
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-faint">Backdate the opening date(s) so these rows count, then import. Or import anyway — they’ll stay in the ledger but won’t affect the balance.</p>
+                <div className="mt-2 flex justify-end">
+                  <button className={btnGhost} disabled={backdating} onClick={backdateOpenings}>
+                    {backdating ? 'Backdating…' : `Backdate opening date${missingByAccount.length > 1 ? 's' : ''}`}
+                  </button>
+                </div>
+              </div>
             )}
 
             <div className="flex justify-end gap-2 pt-1">
