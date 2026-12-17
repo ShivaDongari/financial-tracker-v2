@@ -23,10 +23,13 @@ export interface CsvMapping {
 
 export interface Candidate {
   tx: Transaction
+  /** externalId already in the ledger or repeated within this file. */
   duplicate: boolean
   include: boolean
   /** Description named the account holder → this is money between the user's OWN accounts. */
   selfTransfer?: boolean
+  /** ISS-11: already recorded as the other leg of an existing transfer — importing would double-count. */
+  counterpart?: boolean
 }
 
 /** Lowercase word tokens (letters/digits), splitting on anything else. */
@@ -53,6 +56,40 @@ export function matchesSelfName(description: string, names: string[]): boolean {
     const nameTokens = tokenize(n)
     return nameTokens.length > 0 && nameTokens.every(t => descTokens.has(t))
   })
+}
+
+/** Calendar-day gap between two YYYY-MM-DD dates (UTC midnight); Infinity if unparseable. */
+function daysBetween(a: string, b: string): number {
+  const da = Date.parse(`${a}T00:00:00Z`)
+  const db = Date.parse(`${b}T00:00:00Z`)
+  if (isNaN(da) || isNaN(db)) return Infinity
+  return Math.abs(da - db) / 86400000
+}
+
+/**
+ * ISS-11: an existing transfer already records BOTH of its legs (one on each account).
+ * When the OTHER account is later imported, its statement lists the same movement again —
+ * same |amount|, matching leg/direction, near the same date — but with a different bank id
+ * and description, so externalId dedup misses it and importing would move the money TWICE
+ * (inflating the second account). Match it structurally so the row can be flagged.
+ *
+ * `row.amount` is signed cash on the imported account (negative = money left it). Money IN
+ * matches a transfer whose destination (toAccountId) is this account; money OUT matches one
+ * whose source (fromAccountId) is this account. Posting lag between the two banks is allowed
+ * for via `windowDays`.
+ */
+export function matchesExistingTransfer(
+  row: RawRow, accountId: string, transfers: Transaction[], windowDays = 4,
+): boolean {
+  const amt = round(Math.abs(row.amount))
+  if (amt === 0) return false
+  const incoming = row.amount > 0
+  return transfers.some(t =>
+    t.kind === 'transfer' &&
+    round(t.amount) === amt &&
+    (incoming ? t.toAccountId === accountId : t.fromAccountId === accountId) &&
+    daysBetween(row.date, t.date) <= windowDays,
+  )
 }
 
 /** OFX TRNAMT follows the account sign; apply the convention so negative = outflow. */
@@ -99,6 +136,8 @@ export interface BuildOpts {
   /** The user's OTHER own account that self-transfers move to/from. Required to convert
    *  a detected self-transfer into an actual transfer; without it the row is only flagged. */
   selfCounterpartId?: string
+  /** Existing transfers in the ledger, to catch counterpart legs already recorded (ISS-11). */
+  existingTransfers?: Transaction[]
 }
 
 /**
@@ -120,6 +159,8 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
       ?? `csv:${opts.account.id}:${hashId(`${r.date}|${amount}|${r.description.toLowerCase()}`)}`
     const duplicate = opts.existing.has(externalId) || seen.has(externalId)
     seen.add(externalId)
+    // ISS-11: the other leg of an existing transfer — flag so it's not imported twice.
+    const counterpart = !duplicate && matchesExistingTransfer(r, opts.account.id, opts.existingTransfers ?? [])
     const selfTransfer = matchesSelfName(r.description, names)
     const base = {
       id: opts.newId(),
@@ -151,7 +192,7 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
         category: kind === 'expense' ? guessCategory(r.description) : undefined,
       }
     }
-    out.push({ tx, duplicate, include: !duplicate, selfTransfer })
+    out.push({ tx, duplicate, include: !duplicate && !counterpart, selfTransfer, counterpart })
   }
   return out
 }

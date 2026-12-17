@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { parseCsv, parseDate, parseAmount, parseOfx, detectFormat, hashId } from '../parse'
-import { ofxToRows, csvToRows, buildCandidates, matchesSelfName, CsvMapping } from '../candidates'
+import { ofxToRows, csvToRows, buildCandidates, matchesSelfName, matchesExistingTransfer, CsvMapping } from '../candidates'
 import { guessCategory } from '../categoryGuess'
-import { Account } from '../../types'
+import { Account, Transaction } from '../../types'
 
 const bank: Account = { id: 'chk', name: 'Chase', type: 'checking', openingBalance: 0, openingDate: '2026-01-01' }
 let n = 0
@@ -160,6 +160,52 @@ describe('self-transfer detection (ISS-1)', () => {
       selfNames: ['SHIVA DONGARI'], selfCounterpartId: bank.id,
     })
     expect(cands[0].tx.kind).toBe('expense')
+  })
+})
+
+describe('counterpart-of-existing-transfer detection (ISS-11)', () => {
+  // an existing Chase→BMO $200 transfer already records both legs
+  const transfers: Transaction[] = [
+    { id: 't1', date: '2026-12-02', kind: 'transfer', description: 'ZELLE', amount: 200,
+      fromAccountId: 'chase', toAccountId: 'bmo', createdAt: '2026-12-02' },
+  ]
+  const row = (amount: number, date = '2026-12-02') => ({ date, amount, description: 'x' })
+
+  it('money IN matches a transfer whose destination is this account; source account does not', () => {
+    expect(matchesExistingTransfer(row(200), 'bmo', transfers)).toBe(true)   // +200 arriving in BMO = the credit leg
+    expect(matchesExistingTransfer(row(200), 'chase', transfers)).toBe(false) // Chase is the source; +200 there wouldn't be its leg
+  })
+
+  it('money OUT matches a transfer whose source is this account', () => {
+    expect(matchesExistingTransfer(row(-200), 'chase', transfers)).toBe(true)
+    expect(matchesExistingTransfer(row(-200), 'bmo', transfers)).toBe(false)
+  })
+
+  it('allows a few days of posting lag but not more', () => {
+    expect(matchesExistingTransfer(row(200, '2026-12-05'), 'bmo', transfers)).toBe(true)  // 3 days
+    expect(matchesExistingTransfer(row(200, '2026-12-10'), 'bmo', transfers)).toBe(false) // 8 days
+  })
+
+  it('requires the amount to match', () => {
+    expect(matchesExistingTransfer(row(199.99), 'bmo', transfers)).toBe(false)
+  })
+
+  it('buildCandidates flags the counterpart row and excludes it by default', () => {
+    const bmoAcc: Account = { id: 'bmo', name: 'BMO', type: 'checking', openingBalance: 0, openingDate: '2026-01-01' }
+    const cands = buildCandidates([{ date: '2026-12-02', amount: 200, description: 'Zelle from SHIVA' }], {
+      account: bmoAcc, batchId: 'b', existing: new Set(), newId, existingTransfers: transfers,
+    })
+    expect(cands[0].counterpart).toBe(true)
+    expect(cands[0].include).toBe(false)
+  })
+
+  it('does not flag when there is no matching existing transfer', () => {
+    const bmoAcc: Account = { id: 'bmo', name: 'BMO', type: 'checking', openingBalance: 0, openingDate: '2026-01-01' }
+    const cands = buildCandidates([{ date: '2026-12-02', amount: 75, description: 'COFFEE' }], {
+      account: bmoAcc, batchId: 'b', existing: new Set(), newId, existingTransfers: transfers,
+    })
+    expect(cands[0].counterpart).toBeFalsy()
+    expect(cands[0].include).toBe(true)
   })
 })
 
