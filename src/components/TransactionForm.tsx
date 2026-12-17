@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Account, Transaction, TxKind } from '../types'
 import { putTransaction, putAccount, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
 import { accountsMissingTx } from '../calc/balances'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
 import { CATEGORIES } from '../lib/categories'
+import { useData } from '../data/DataProvider'
+import { listCounterparties } from '../lib/counterparties'
 
 export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   uid: string; accounts: Account[]; existing?: Transaction; prefill?: Partial<Transaction>; onClose: () => void
@@ -25,6 +27,10 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
 
   const active = accounts.filter(a => !a.archived)
   const opts = active.map(a => <option key={a.id} value={a.id}>{a.name}</option>)
+
+  // Suggest counterparties already used, so names stay consistent (no new spelling variants).
+  const { transactions } = useData()
+  const counterpartyOptions = useMemo(() => listCounterparties(transactions).map(s => s.name), [transactions])
 
   const valid = Number(amount) > 0 && (kind === 'transfer'
     ? fromAccountId && toAccountId && fromAccountId !== toAccountId
@@ -150,7 +156,10 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className={labelCls}>Counterparty (optional)</label>
-            <input className={field} value={counterparty} onChange={e => setCounterparty(e.target.value)} placeholder="Alex" />
+            <input className={field} value={counterparty} onChange={e => setCounterparty(e.target.value)} placeholder="Alex" list="ft-counterparties" />
+            <datalist id="ft-counterparties">
+              {counterpartyOptions.map(n => <option key={n} value={n} />)}
+            </datalist>
           </div>
           <label className="flex items-center gap-2 pt-6 text-sm text-slate-300">
             <input type="checkbox" checked={pending} onChange={e => setPending(e.target.checked)} /> Pending

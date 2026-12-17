@@ -9,12 +9,16 @@ import { accountsMissingTx } from '../calc/balances'
 import { money, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { field, labelCls, btn, btnGhost } from './Modal'
+import { useData } from '../data/DataProvider'
+import { listCounterparties } from '../lib/counterparties'
 
 type Fmt = 'ofx' | 'csv'
 
 export function ImportModal({ uid, accounts, existing, existingTransfers, onClose }: {
   uid: string; accounts: Account[]; existing: Set<string>; existingTransfers: Transaction[]; onClose: () => void
 }) {
+  const { transactions } = useData()
+  const counterpartyOptions = useMemo(() => listCounterparties(transactions).map(s => s.name), [transactions])
   const [fileName, setFileName] = useState('')
   const [text, setText] = useState<string | null>(null)
   const [format, setFormat] = useState<Fmt | null>(null)
@@ -293,7 +297,7 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
                           <option value="">— to account —</option>
                           {active.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
                         </select>
-                        <input className={`${field} !py-1`} placeholder="counterparty (optional)" value={r.counterparty ?? ''} onChange={e => updateRule(r.id, { counterparty: e.target.value })} />
+                        <input className={`${field} !py-1`} placeholder="counterparty (optional)" value={r.counterparty ?? ''} onChange={e => updateRule(r.id, { counterparty: e.target.value })} list="ft-counterparties-rule" />
                         <button type="button" className="iconbtn" aria-label="Remove rule" onClick={() => removeRule(r.id)}>✕</button>
                       </div>
                     ))}
@@ -302,6 +306,9 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
                 {account && routedCount > 0 && (
                   <p className="mt-2 text-xs text-accent">{routedCount} row{routedCount === 1 ? '' : 's'} auto-routed by rules</p>
                 )}
+                <datalist id="ft-counterparties-rule">
+                  {counterpartyOptions.map(n => <option key={n} value={n} />)}
+                </datalist>
               </div>
             )}
 
