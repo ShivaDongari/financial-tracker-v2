@@ -8,6 +8,7 @@ import {
   reconcileAdjustment,
   cashFlow,
   netWorthAsOf,
+  accountsMissingTx,
 } from '../balances'
 
 // ---- tiny factories so tests read like the spec scenarios ----
@@ -172,5 +173,31 @@ describe('dashboard calc — cash flow & net-worth trend', () => {
     expect(netWorthAsOf(accounts, txs, '2026-06-30')).toBe(900)
     // End of August: checking 900, card owes 300 → 900 − 300 = 600
     expect(netWorthAsOf(accounts, txs, '2026-08-31')).toBe(600)
+  })
+})
+
+describe('ISS-4 — guard against a tx dated before an account opening date', () => {
+  it('flags the involved account whose openingDate is after the tx date (the silent-drop bug)', () => {
+    const checking = acc('checking', 0, { id: 'c', openingDate: '2026-11-01' })
+    const borrowed = acc('loan', 0, { id: 'b', openingDate: '2026-12-16' })
+    // a transfer dated BEFORE Borrowed opened: its credit leg vanishes from the balance
+    const t = tx('transfer', 1665.07, { fromAccountId: 'b', toAccountId: 'c', date: '2026-12-01' })
+    expect(balance(borrowed, [t])).toBe(0) // dropped — exactly what ISS-4 warns about
+    expect(accountsMissingTx(t, [checking, borrowed]).map(a => a.id)).toEqual(['b'])
+  })
+
+  it('returns none when every involved account opened on/before the tx date', () => {
+    const checking = acc('checking', 0, { id: 'c', openingDate: '2026-01-01' })
+    const savings = acc('savings', 0, { id: 's', openingDate: '2026-01-01' })
+    const t = tx('transfer', 50, { fromAccountId: 'c', toAccountId: 's', date: '2026-06-15' })
+    expect(accountsMissingTx(t, [checking, savings])).toEqual([])
+  })
+
+  it('checks the single account for an expense/income', () => {
+    const card = acc('credit_card', 0, { id: 'cc', openingDate: '2026-12-01' })
+    const tooEarly = tx('expense', 20, { accountId: 'cc', date: '2026-11-15', category: 'Food' })
+    expect(accountsMissingTx(tooEarly, [card]).map(a => a.id)).toEqual(['cc'])
+    const onOrAfter = tx('expense', 20, { accountId: 'cc', date: '2026-12-05', category: 'Food' })
+    expect(accountsMissingTx(onOrAfter, [card])).toEqual([])
   })
 })

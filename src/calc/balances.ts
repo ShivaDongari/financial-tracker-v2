@@ -50,6 +50,22 @@ export function balance(account: Account, txs: Transaction[], opts: BalanceOpts 
   return round(b)
 }
 
+/**
+ * Accounts that would SILENTLY DROP this transaction because their openingDate is after
+ * the tx date — balance() skips any leg dated before the anchor (above), so the money
+ * never shows up and the balance looks wrong with no error. Returns the involved accounts
+ * affected, so the UI can warn and offer to backdate the anchor (ISS-4). This exact gap
+ * made a backdated loan leg vanish and left Borrowed/Lent reading $0.
+ */
+export function accountsMissingTx(
+  tx: Pick<Transaction, 'date' | 'kind' | 'accountId' | 'fromAccountId' | 'toAccountId'>,
+  accounts: Account[],
+): Account[] {
+  const involved = tx.kind === 'transfer' ? [tx.fromAccountId, tx.toAccountId] : [tx.accountId]
+  const ids = new Set(involved.filter(Boolean) as string[])
+  return accounts.filter(a => ids.has(a.id) && tx.date < a.openingDate)
+}
+
 /** Net worth = Σ asset balances − Σ debt balances. Receivables count as assets. */
 export function netWorth(accounts: Account[], txs: Transaction[]): number {
   let assets = 0
