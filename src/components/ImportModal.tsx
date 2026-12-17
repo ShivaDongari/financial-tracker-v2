@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Account } from '../types'
+import { Account, Transaction } from '../types'
 import { newId, putTransactions, putAccount } from '../data/repo'
 import { detectFormat, parseCsv, parseOfx } from '../import/parse'
 import {
@@ -12,8 +12,8 @@ import { field, labelCls, btn, btnGhost } from './Modal'
 
 type Fmt = 'ofx' | 'csv'
 
-export function ImportModal({ uid, accounts, existing, onClose }: {
-  uid: string; accounts: Account[]; existing: Set<string>; onClose: () => void
+export function ImportModal({ uid, accounts, existing, existingTransfers, onClose }: {
+  uid: string; accounts: Account[]; existing: Set<string>; existingTransfers: Transaction[]; onClose: () => void
 }) {
   const [fileName, setFileName] = useState('')
   const [text, setText] = useState<string | null>(null)
@@ -91,12 +91,14 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
     return buildCandidates(rawRows, {
       account, batchId, existing, newId,
       selfNames: selfNamesArr, selfCounterpartId,
+      existingTransfers,
     })
-  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId])
+  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId, existingTransfers])
 
   const included = (c: Candidate) => overrides[c.tx.id] ?? c.include
-  const newCount = candidates.filter(c => !c.duplicate).length
-  const dupCount = candidates.length - newCount
+  const newCount = candidates.filter(c => !c.duplicate && !c.counterpart).length
+  const dupCount = candidates.filter(c => c.duplicate).length
+  const cpCount = candidates.filter(c => c.counterpart && !c.duplicate).length
   const selected = candidates.filter(included)
   const selfCount = candidates.filter(c => c.selfTransfer).length
 
@@ -261,7 +263,7 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
             {account && (
               <>
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium text-ink">{newCount} new{dupCount ? ` · ${dupCount} duplicate${dupCount === 1 ? '' : 's'} skipped` : ''}</span>
+                  <span className="font-medium text-ink">{newCount} new{dupCount ? ` · ${dupCount} duplicate${dupCount === 1 ? '' : 's'}` : ''}{cpCount ? ` · ${cpCount} already in a transfer` : ''}{(dupCount || cpCount) ? ' skipped' : ''}</span>
                   <span className="text-faint">{selected.length} selected</span>
                 </div>
                 <div className="max-h-72 overflow-y-auto rounded-xl border border-track">
@@ -279,7 +281,7 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
                       {candidates.map(c => {
                         const m = categoryMeta(c.tx.category)
                         return (
-                          <tr key={c.tx.id} className={c.duplicate ? 'opacity-45' : ''}>
+                          <tr key={c.tx.id} className={c.duplicate || c.counterpart ? 'opacity-45' : ''}>
                             <td className="px-2 py-1.5"><input type="checkbox" checked={included(c)} onChange={e => setOverrides(o => ({ ...o, [c.tx.id]: e.target.checked }))} /></td>
                             <td className="whitespace-nowrap px-2 py-1.5 text-muted">{shortDate(c.tx.date)}</td>
                             <td className="px-2 py-1.5 text-ink">
@@ -287,6 +289,7 @@ export function ImportModal({ uid, accounts, existing, onClose }: {
                               {c.tx.kind === 'transfer' && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">⇄ transfer</span>}
                               {c.tx.kind !== 'transfer' && c.selfTransfer && <span className="ml-2 text-xs text-neg">self-transfer? pick a counterpart account</span>}
                               {c.duplicate && <span className="ml-2 text-xs text-faint">already imported</span>}
+                              {!c.duplicate && c.counterpart && <span className="ml-2 text-xs text-faint">already recorded (other side of a transfer)</span>}
                             </td>
                             <td className="px-2 py-1.5">
                               {c.tx.kind === 'transfer'

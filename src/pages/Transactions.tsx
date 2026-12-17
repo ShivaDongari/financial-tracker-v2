@@ -32,6 +32,8 @@ export function TransactionsPage() {
 
   const existingExternalIds = useMemo(
     () => new Set(transactions.map(t => t.externalId).filter(Boolean) as string[]), [transactions])
+  const existingTransfers = useMemo(
+    () => transactions.filter(t => t.kind === 'transfer'), [transactions])
 
   const label = (id?: string) => (id ? accountsById[id]?.name ?? '—' : '')
   const sel = 'rounded-lg border border-track bg-[var(--field-bg)] px-2 py-1.5 text-sm text-ink outline-none focus:border-accent'
@@ -111,7 +113,7 @@ export function TransactionsPage() {
 
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
       {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
-      {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} onClose={() => setImporting(false)} />}
+      {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} existingTransfers={existingTransfers} onClose={() => setImporting(false)} />}
     </div>
   )
 }
