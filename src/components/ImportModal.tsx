@@ -3,7 +3,7 @@ import { Account, Transaction } from '../types'
 import { newId, putTransactions, putAccount } from '../data/repo'
 import { detectFormat, parseCsv, parseOfx } from '../import/parse'
 import {
-  ofxToRows, csvToRows, buildCandidates, Candidate, CsvMapping, SignConvention,
+  ofxToRows, csvToRows, buildCandidates, Candidate, CsvMapping, SignConvention, RoutingRule,
 } from '../import/candidates'
 import { accountsMissingTx } from '../calc/balances'
 import { money, shortDate } from '../lib/format'
@@ -35,6 +35,18 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
     setSelfNamesState(v)
     try { localStorage.setItem('ft_self_names', v) } catch { /* ignore */ }
   }
+
+  // ISS-12: counterparty routing rules (name/keyword → account), remembered across imports.
+  const [routingRules, setRoutingRulesState] = useState<RoutingRule[]>(() => {
+    try { return JSON.parse(localStorage.getItem('ft_routing_rules') ?? '[]') as RoutingRule[] } catch { return [] }
+  })
+  const setRoutingRules = (rules: RoutingRule[]) => {
+    setRoutingRulesState(rules)
+    try { localStorage.setItem('ft_routing_rules', JSON.stringify(rules)) } catch { /* ignore */ }
+  }
+  const addRule = () => setRoutingRules([...routingRules, { id: newId(), pattern: '', targetAccountId: '', counterparty: '' }])
+  const updateRule = (id: string, patch: Partial<RoutingRule>) => setRoutingRules(routingRules.map(r => r.id === id ? { ...r, ...patch } : r))
+  const removeRule = (id: string) => setRoutingRules(routingRules.filter(r => r.id !== id))
 
   const batchId = useRef(newId()).current
   const active = accounts.filter(a => !a.archived)
@@ -91,16 +103,17 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
     return buildCandidates(rawRows, {
       account, batchId, existing, newId,
       selfNames: selfNamesArr, selfCounterpartId,
-      existingTransfers,
+      existingTransfers, routingRules,
     })
-  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId, existingTransfers])
+  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId, existingTransfers, routingRules])
 
   const included = (c: Candidate) => overrides[c.tx.id] ?? c.include
   const newCount = candidates.filter(c => !c.duplicate && !c.counterpart).length
   const dupCount = candidates.filter(c => c.duplicate).length
   const cpCount = candidates.filter(c => c.counterpart && !c.duplicate).length
   const selected = candidates.filter(included)
-  const selfCount = candidates.filter(c => c.selfTransfer).length
+  const selfCount = candidates.filter(c => c.selfTransfer && !c.routed).length
+  const routedCount = candidates.filter(c => c.routed).length
 
   // ISS-4 (import path): selected rows dated before an involved account's opening date
   // are silently dropped by the balance calc — they import but never count. Summarize the
@@ -254,6 +267,40 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
                       ? ` → ${nameOf(selfCounterpartId)}`
                       : ' — choose the counterpart account to convert them'}
                   </p>
+                )}
+              </div>
+            )}
+
+            {/* counterparty routing rules (ISS-12) */}
+            {text && (
+              <div className="rounded-xl border border-track p-3">
+                <div className="flex items-center justify-between">
+                  <label className={labelCls}>Auto-route known people / sources</label>
+                  <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={addRule}>+ Add rule</button>
+                </div>
+                <p className="mb-2 text-xs text-faint">
+                  A row whose description contains the name/keyword becomes a transfer to that account
+                  (direction from the amount sign). e.g. “SRAVAN JAGGALA” → Sravan, “GRAVITYNET” → Borrowed. Saved for next time.
+                </p>
+                {routingRules.length === 0 ? (
+                  <p className="text-xs text-faint">No rules yet — add one to auto-classify a recurring counterparty.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {routingRules.map(r => (
+                      <div key={r.id} className="grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-2">
+                        <input className={`${field} !py-1`} placeholder="name / keyword" value={r.pattern} onChange={e => updateRule(r.id, { pattern: e.target.value })} />
+                        <select className={`${field} !py-1`} value={r.targetAccountId} onChange={e => updateRule(r.id, { targetAccountId: e.target.value })}>
+                          <option value="">— to account —</option>
+                          {active.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                        </select>
+                        <input className={`${field} !py-1`} placeholder="counterparty (optional)" value={r.counterparty ?? ''} onChange={e => updateRule(r.id, { counterparty: e.target.value })} />
+                        <button type="button" className="iconbtn" aria-label="Remove rule" onClick={() => removeRule(r.id)}>✕</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {account && routedCount > 0 && (
+                  <p className="mt-2 text-xs text-accent">{routedCount} row{routedCount === 1 ? '' : 's'} auto-routed by rules</p>
                 )}
               </div>
             )}
