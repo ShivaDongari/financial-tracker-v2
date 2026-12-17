@@ -119,9 +119,18 @@ describe('self-transfer detection (ISS-1)', () => {
   const mapping: CsvMapping = { dateCol: 0, descCol: 1, mode: 'single', amountCol: 2 }
   const rows = () => csvToRows(parseCsv(SELF), mapping, 'out-negative', true)
 
-  it('matchesSelfName is a case-insensitive substring match', () => {
+  it('matchesSelfName matches all name tokens as whole words, any order (ISS-1b)', () => {
     expect(matchesSelfName('ZELLE PAYMENT TO SHIVA DONGARI JPM99', ['Shiva Dongari'])).toBe(true)
+    // ISS-1b: a middle name the other bank inserts must NOT break the match
+    expect(matchesSelfName('Zelle payment from SHIVA KUMAR DONGARI HNA0', ['Shiva Dongari'])).toBe(true)
+    // token order doesn't matter
+    expect(matchesSelfName('DONGARI, SHIVA', ['Shiva Dongari'])).toBe(true)
+    // a different person is not a self-transfer
     expect(matchesSelfName('Zelle payment to SRAVAN JAGGALA', ['Shiva Dongari'])).toBe(false)
+    // whole-word tokens: a longer unrelated word does not match a shorter name token
+    expect(matchesSelfName('payment to SHIVANI', ['Shiva'])).toBe(false)
+    // ALL of a name's tokens must be present
+    expect(matchesSelfName('payment to SHIVA only', ['Shiva Dongari'])).toBe(false)
     expect(matchesSelfName('anything', ['', '  '])).toBe(false) // blank names never match
   })
 

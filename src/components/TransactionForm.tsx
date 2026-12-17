@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Account, Transaction, TxKind } from '../types'
-import { putTransaction, newId } from '../data/repo'
+import { putTransaction, putAccount, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
+import { accountsMissingTx } from '../calc/balances'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
 import { CATEGORIES } from '../lib/categories'
 
@@ -19,6 +20,8 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   const [toAccountId, setToAccountId] = useState(seed.toAccountId ?? '')
   const [counterparty, setCounterparty] = useState(seed.counterparty ?? '')
   const [pending, setPending] = useState(seed.pending ?? false)
+  // ISS-4: accounts whose opening date is after this tx's date would silently drop it.
+  const [warn, setWarn] = useState<{ tx: Transaction; missing: Account[] } | null>(null)
 
   const active = accounts.filter(a => !a.archived)
   const opts = active.map(a => <option key={a.id} value={a.id}>{a.name}</option>)
@@ -27,7 +30,7 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
     ? fromAccountId && toAccountId && fromAccountId !== toAccountId
     : !!accountId)
 
-  const save = async () => {
+  const buildTx = (): Transaction => {
     const base = {
       id: existing?.id ?? newId(),
       date, kind, description: description.trim(),
@@ -38,11 +41,27 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
       externalId: existing?.externalId,
       importBatchId: existing?.importBatchId,
     }
-    const tx: Transaction = kind === 'transfer'
+    return kind === 'transfer'
       ? { ...base, fromAccountId, toAccountId }
       : { ...base, accountId, category: category.trim() || undefined }
+  }
+
+  // Write the tx, optionally backdating the given accounts' opening date to the tx date
+  // so the leg actually counts (ISS-4).
+  const commit = async (tx: Transaction, backdateIds: string[] = []) => {
+    for (const id of backdateIds) {
+      const a = accounts.find(x => x.id === id)
+      if (a && tx.date < a.openingDate) await putAccount(uid, { ...a, openingDate: tx.date })
+    }
     await putTransaction(uid, tx)
     onClose()
+  }
+
+  const save = async () => {
+    const tx = buildTx()
+    const missing = accountsMissingTx(tx, accounts)
+    if (missing.length) { setWarn({ tx, missing }); return } // confirm before a silent drop
+    await commit(tx)
   }
 
   return (
@@ -138,10 +157,27 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
           </label>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
-          <button className={btnGhost} onClick={onClose}>Cancel</button>
-          <button className={btn} disabled={!valid} onClick={save}>{existing ? 'Save' : 'Add'}</button>
-        </div>
+        {warn ? (
+          <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+            <p className="font-medium text-amber-300">⚠ This transaction won’t count yet</p>
+            <p className="mt-1 text-muted">
+              <span className="text-ink">{warn.missing.map(a => a.name).join(', ')}</span>{' '}
+              {warn.missing.length > 1 ? 'were opened' : 'was opened'} after {warn.tx.date}, so this {warn.tx.kind} would be
+              dropped from {warn.missing.length > 1 ? 'their' : 'its'} balance until the opening date is moved back.
+              Backdate the opening date to {warn.tx.date} so it counts?
+            </p>
+            <div className="mt-3 flex flex-wrap justify-end gap-2">
+              <button className={btnGhost} onClick={() => setWarn(null)}>Back</button>
+              <button className={btnGhost} onClick={() => commit(warn.tx)}>Save anyway</button>
+              <button className={btn} onClick={() => commit(warn.tx, warn.missing.map(a => a.id))}>Backdate &amp; save</button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex justify-end gap-2 pt-2">
+            <button className={btnGhost} onClick={onClose}>Cancel</button>
+            <button className={btn} disabled={!valid} onClick={save}>{existing ? 'Save' : 'Add'}</button>
+          </div>
+        )}
       </div>
     </Modal>
   )

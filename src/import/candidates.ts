@@ -29,17 +29,29 @@ export interface Candidate {
   selfTransfer?: boolean
 }
 
+/** Lowercase word tokens (letters/digits), splitting on anything else. */
+function tokenize(s: string): string[] {
+  return s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+}
+
 /**
  * A description that names the account holder (e.g. "SHIVA DONGARI") is money moving
  * between the user's OWN accounts — a self-transfer, NOT income/expense. The bank only
- * knows the sign, so without this the importer would mis-tag it. Case-insensitive,
- * substring match on the (trimmed, non-empty) names.
+ * knows the sign, so without this the importer would mis-tag it.
+ *
+ * Token-based match (ISS-1b): a name matches when ALL of its word tokens appear as whole
+ * words in the description, in any order. This makes "SHIVA DONGARI" match BMO's
+ * "SHIVA KUMAR DONGARI" (extra middle name) AND Chase's "SHIVA DONGARI" alike — a plain
+ * contiguous-substring match misses the former. Whole-word tokens also avoid matching a
+ * longer unrelated word (e.g. "SHIVA" won't match "SHIVANI"). Case-insensitive; blank
+ * names, and names with no tokens, never match.
  */
 export function matchesSelfName(description: string, names: string[]): boolean {
-  const d = description.toLowerCase()
+  const descTokens = new Set(tokenize(description))
+  if (descTokens.size === 0) return false
   return names.some(n => {
-    const t = n.trim().toLowerCase()
-    return t.length > 0 && d.includes(t)
+    const nameTokens = tokenize(n)
+    return nameTokens.length > 0 && nameTokens.every(t => descTokens.has(t))
   })
 }
 
