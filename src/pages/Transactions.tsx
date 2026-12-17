@@ -6,11 +6,13 @@ import { money, monthOf, monthLabel, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { TransactionForm } from '../components/TransactionForm'
 import { ImportModal } from '../components/ImportModal'
+import { CounterpartiesModal } from '../components/CounterpartiesModal'
 
 export function TransactionsPage() {
   const { uid, accounts, transactions, accountsById } = useData()
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [managingPeople, setManagingPeople] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [accFilter, setAccFilter] = useState('')
   const [kindFilter, setKindFilter] = useState<'' | TxKind>('')
@@ -43,6 +45,7 @@ export function TransactionsPage() {
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-ink">Transactions <span className="text-sm text-faint">({filtered.length})</span></h2>
         <div className="flex items-center gap-2">
+          <button className="btn-ghost" onClick={() => setManagingPeople(true)}>People</button>
           <button className="btn-ghost" onClick={() => setImporting(true)}>Import</button>
           <button className="btn" onClick={() => setAdding(true)}>+ Add transaction</button>
         </div>
@@ -114,6 +117,7 @@ export function TransactionsPage() {
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
       {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
       {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} existingTransfers={existingTransfers} onClose={() => setImporting(false)} />}
+      {managingPeople && <CounterpartiesModal uid={uid} transactions={transactions} onClose={() => setManagingPeople(false)} />}
     </div>
   )
 }
