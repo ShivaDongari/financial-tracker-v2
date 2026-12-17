@@ -4,9 +4,10 @@ import { putTransaction, putAccount, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
 import { accountsMissingTx } from '../calc/balances'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
-import { CATEGORIES } from '../lib/categories'
+import { CATEGORIES, categoryMeta } from '../lib/categories'
 import { useData } from '../data/DataProvider'
 import { listCounterparties } from '../lib/counterparties'
+import { customCategoriesInUse } from '../lib/categoryAdmin'
 
 export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   uid: string; accounts: Account[]; existing?: Transaction; prefill?: Partial<Transaction>; onClose: () => void
@@ -31,6 +32,17 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   // Suggest counterparties already used, so names stay consistent (no new spelling variants).
   const { transactions } = useData()
   const counterpartyOptions = useMemo(() => listCounterparties(transactions).map(s => s.name), [transactions])
+  // ISS-17: show custom categories (e.g. Trips, Pets) as chips/suggestions, not just presets.
+  const customCats = useMemo(() => customCategoriesInUse(transactions), [transactions])
+  const chipCats = useMemo(() => {
+    const presets = CATEGORIES
+      .filter(c => (kind === 'income' ? c.kind === 'income' : c.kind === 'spending'))
+      .map(c => ({ name: c.name, color: c.color, icon: c.icon }))
+    const customs = kind === 'expense'
+      ? customCats.map(n => { const m = categoryMeta(n); return { name: n, color: m.color, icon: m.icon } })
+      : []
+    return [...presets, ...customs]
+  }, [kind, customCats])
 
   const valid = Number(amount) > 0 && (kind === 'transfer'
     ? fromAccountId && toAccountId && fromAccountId !== toAccountId
@@ -128,14 +140,12 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
                 <label className={labelCls}>Category</label>
                 <input className={field} value={category} onChange={e => setCategory(e.target.value)} placeholder="Pick below or type your own" list="ft-categories" />
                 <datalist id="ft-categories">
-                  {CATEGORIES.filter(c => kind === 'income' ? c.kind === 'income' : c.kind === 'spending').map(c => (
-                    <option key={c.name} value={c.name} />
-                  ))}
+                  {chipCats.map(c => <option key={c.name} value={c.name} />)}
                 </datalist>
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {CATEGORIES.filter(c => kind === 'income' ? c.kind === 'income' : c.kind === 'spending').map(c => {
+              {chipCats.map(c => {
                 const selected = category.trim().toLowerCase() === c.name.toLowerCase()
                 return (
                   <button
