@@ -9,6 +9,7 @@ import {
   cashFlow,
   netWorthAsOf,
   accountsMissingTx,
+  balanceByCounterparty,
 } from '../balances'
 
 // ---- tiny factories so tests read like the spec scenarios ----
@@ -199,5 +200,37 @@ describe('ISS-4 — guard against a tx dated before an account opening date', ()
     expect(accountsMissingTx(tooEarly, [card]).map(a => a.id)).toEqual(['cc'])
     const onOrAfter = tx('expense', 20, { accountId: 'cc', date: '2026-12-05', category: 'Food' })
     expect(accountsMissingTx(onOrAfter, [card])).toEqual([])
+  })
+})
+
+describe('ISS-6 — per-counterparty breakdown of Borrowed/Lent', () => {
+  it('splits a loan balance by counterparty (who you owe) and nets repayments', () => {
+    const borrowed = acc('loan', 0, { id: 'b', openingDate: '2026-01-01' })
+    const txs = [
+      tx('transfer', 1000, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'GravityNet', date: '2026-02-01' }), // borrow
+      tx('transfer', 200, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'Mom', date: '2026-02-02' }),         // borrow
+      tx('transfer', 400, { fromAccountId: 'c', toAccountId: 'b', counterparty: 'GravityNet', date: '2026-03-01' }),  // repay
+    ]
+    expect(balanceByCounterparty(borrowed, txs)).toEqual([
+      { counterparty: 'GravityNet', amount: 600 }, // 1000 − 400, largest first
+      { counterparty: 'Mom', amount: 200 },
+    ])
+    expect(balance(borrowed, txs)).toBe(800) // parts sum to the balance (opened at 0)
+  })
+
+  it('buckets a missing counterparty and drops settled (net-zero) people', () => {
+    const borrowed = acc('loan', 0, { id: 'b' })
+    const txs = [
+      tx('transfer', 500, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'Sandesh', date: '2026-02-01' }),
+      tx('transfer', 500, { fromAccountId: 'c', toAccountId: 'b', counterparty: 'Sandesh', date: '2026-03-01' }), // settled → dropped
+      tx('transfer', 50, { fromAccountId: 'b', toAccountId: 'c', date: '2026-02-05' }),                           // no counterparty
+    ]
+    expect(balanceByCounterparty(borrowed, txs)).toEqual([{ counterparty: '(unspecified)', amount: 50 }])
+  })
+
+  it('excludes legs dated before the account opened', () => {
+    const borrowed = acc('loan', 0, { id: 'b', openingDate: '2026-02-01' })
+    const txs = [tx('transfer', 100, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'Early', date: '2026-01-15' })]
+    expect(balanceByCounterparty(borrowed, txs)).toEqual([])
   })
 })
