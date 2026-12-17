@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseCsv, parseDate, parseAmount, parseOfx, detectFormat, hashId } from '../parse'
-import { ofxToRows, csvToRows, buildCandidates, matchesSelfName, matchesExistingTransfer, CsvMapping } from '../candidates'
+import { ofxToRows, csvToRows, buildCandidates, matchesSelfName, matchesExistingTransfer, findRoutingRule, RoutingRule, CsvMapping } from '../candidates'
 import { guessCategory } from '../categoryGuess'
 import { Account, Transaction } from '../../types'
 
@@ -206,6 +206,48 @@ describe('counterpart-of-existing-transfer detection (ISS-11)', () => {
     })
     expect(cands[0].counterpart).toBeFalsy()
     expect(cands[0].include).toBe(true)
+  })
+})
+
+describe('counterparty routing rules (ISS-12)', () => {
+  const rules: RoutingRule[] = [
+    { id: 'r1', pattern: 'SRAVAN JAGGALA', targetAccountId: 'sravan', counterparty: 'Sravan' },
+    { id: 'r2', pattern: 'GRAVITYNET', targetAccountId: 'borrowed', counterparty: 'GRAVITYNET' },
+  ]
+
+  it('findRoutingRule matches by tokens; needs a non-empty pattern and target', () => {
+    expect(findRoutingRule('ZELLE TO SRAVAN JAGGALA', rules)?.id).toBe('r1')
+    expect(findRoutingRule('NYC GRAVITYNET L PAYROLL', rules)?.id).toBe('r2')
+    expect(findRoutingRule('TRADER JOE 123', rules)).toBeUndefined()
+    expect(findRoutingRule('anything', [{ id: 'x', pattern: '', targetAccountId: 'a' }])).toBeUndefined()
+  })
+
+  const chase: Account = { id: 'chase', name: 'Chase', type: 'checking', openingBalance: 0, openingDate: '2026-01-01' }
+  const buildWith = (rows: Parameters<typeof buildCandidates>[0], extra = {}) =>
+    buildCandidates(rows, { account: chase, batchId: 'b', existing: new Set(), newId, routingRules: rules, ...extra })
+
+  it('routes an outgoing Zelle to the rule account as a transfer with counterparty', () => {
+    const cands = buildWith([{ date: '2026-12-03', amount: -600, description: 'Zelle payment to SRAVAN JAGGALA' }])
+    expect(cands[0].routed).toBe(true)
+    expect(cands[0].tx).toMatchObject({ kind: 'transfer', amount: 600, fromAccountId: 'chase', toAccountId: 'sravan', counterparty: 'Sravan' })
+  })
+
+  it('routes an incoming loan source with the correct direction', () => {
+    const cands = buildWith([{ date: '2026-12-01', amount: 1665.07, description: 'NYC GRAVITYNET L PAYROLL' }])
+    expect(cands[0].tx).toMatchObject({ kind: 'transfer', fromAccountId: 'borrowed', toAccountId: 'chase', counterparty: 'GRAVITYNET' })
+  })
+
+  it('a rule pointing at the imported account itself is ignored (falls back to expense)', () => {
+    const cands = buildCandidates([{ date: '2026-12-03', amount: -600, description: 'to SRAVAN JAGGALA' }],
+      { account: chase, batchId: 'b', existing: new Set(), newId, routingRules: [{ id: 's', pattern: 'SRAVAN JAGGALA', targetAccountId: 'chase' }] })
+    expect(cands[0].routed).toBeFalsy()
+    expect(cands[0].tx.kind).toBe('expense')
+  })
+
+  it('a routing rule wins over self-name detection', () => {
+    const cands = buildWith([{ date: '2026-12-03', amount: -600, description: 'Zelle to SRAVAN JAGGALA' }],
+      { selfNames: ['SRAVAN JAGGALA'], selfCounterpartId: 'bmo' })
+    expect(cands[0].tx).toMatchObject({ kind: 'transfer', toAccountId: 'sravan' }) // rule target, not self counterpart
   })
 })
 

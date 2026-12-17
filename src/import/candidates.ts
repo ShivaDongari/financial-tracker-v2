@@ -30,6 +30,8 @@ export interface Candidate {
   selfTransfer?: boolean
   /** ISS-11: already recorded as the other leg of an existing transfer — importing would double-count. */
   counterpart?: boolean
+  /** ISS-12: converted to a transfer by a counterparty routing rule. */
+  routed?: boolean
 }
 
 /** Lowercase word tokens (letters/digits), splitting on anything else. */
@@ -92,6 +94,25 @@ export function matchesExistingTransfer(
   )
 }
 
+/**
+ * ISS-12: a user-managed rule that routes a known counterparty to one of their accounts.
+ * A row whose description matches `pattern` becomes a transfer between the imported account
+ * and `targetAccountId` (direction from the cash sign), with `counterparty` recorded.
+ * Generalizes self-transfer detection (ISS-1) beyond the account holder's own name — e.g.
+ * "SRAVAN JAGGALA" → Sravan, "GRAVITYNET" → Borrowed.
+ */
+export interface RoutingRule {
+  id: string
+  pattern: string
+  targetAccountId: string
+  counterparty?: string
+}
+
+/** First routing rule whose pattern matches the description (same token match as self-names). */
+export function findRoutingRule(description: string, rules: RoutingRule[]): RoutingRule | undefined {
+  return rules.find(r => r.pattern.trim().length > 0 && r.targetAccountId && matchesSelfName(description, [r.pattern]))
+}
+
 /** OFX TRNAMT follows the account sign; apply the convention so negative = outflow. */
 export function ofxToRows(txns: OfxTxn[], convention: SignConvention): RawRow[] {
   const f = convention === 'out-negative' ? 1 : -1
@@ -138,6 +159,8 @@ export interface BuildOpts {
   selfCounterpartId?: string
   /** Existing transfers in the ledger, to catch counterpart legs already recorded (ISS-11). */
   existingTransfers?: Transaction[]
+  /** Counterparty routing rules; a matching row becomes a transfer to the rule's account (ISS-12). */
+  routingRules?: RoutingRule[]
 }
 
 /**
@@ -161,6 +184,9 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
     seen.add(externalId)
     // ISS-11: the other leg of an existing transfer — flag so it's not imported twice.
     const counterpart = !duplicate && matchesExistingTransfer(r, opts.account.id, opts.existingTransfers ?? [])
+    // ISS-12: a counterparty routing rule (to another account) wins over self-name detection.
+    const ruleMatch = findRoutingRule(r.description, opts.routingRules ?? [])
+    const rule = ruleMatch && ruleMatch.targetAccountId !== opts.account.id ? ruleMatch : undefined
     const selfTransfer = matchesSelfName(r.description, names)
     const base = {
       id: opts.newId(),
@@ -170,11 +196,21 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
       importBatchId: opts.batchId,
       createdAt: now,
     }
+    // Negative cash = money LEFT the imported account → it's the `from` side of a transfer.
+    const leftAccount = r.amount < 0
 
     let tx: Transaction
-    if (selfTransfer && counterpartId && counterpartId !== opts.account.id) {
-      // Convert to a real transfer. Negative cash = money LEFT the imported account.
-      const leftAccount = r.amount < 0
+    if (rule) {
+      tx = {
+        ...base,
+        kind: 'transfer',
+        description: r.description || 'Transfer',
+        fromAccountId: leftAccount ? opts.account.id : rule.targetAccountId,
+        toAccountId: leftAccount ? rule.targetAccountId : opts.account.id,
+        counterparty: rule.counterparty?.trim() || undefined,
+      }
+    } else if (selfTransfer && counterpartId && counterpartId !== opts.account.id) {
+      // Convert to a real transfer between the user's own accounts.
       tx = {
         ...base,
         kind: 'transfer',
@@ -192,7 +228,7 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
         category: kind === 'expense' ? guessCategory(r.description) : undefined,
       }
     }
-    out.push({ tx, duplicate, include: !duplicate && !counterpart, selfTransfer, counterpart })
+    out.push({ tx, duplicate, include: !duplicate && !counterpart, selfTransfer, counterpart, routed: !!rule })
   }
   return out
 }
