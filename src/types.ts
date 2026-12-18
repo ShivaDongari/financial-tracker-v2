@@ -75,6 +75,8 @@ export interface Transaction {
   // expense / income — single account:
   accountId?: string
   category?: string
+  /** optional finer bucket within the category (ISS-9), e.g. Transport › Gas. Free text. */
+  subcategory?: string
   /** income only (ISS-7): 'earned' = salary/work; 'unearned' = gift, refund, interest, reimbursement.
    *  Undefined counts as earned (the common case), so untagged income behaves as before. */
   incomeType?: 'earned' | 'unearned'
