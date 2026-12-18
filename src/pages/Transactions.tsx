@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { Transaction, TxKind } from '../types'
 import { removeTransaction } from '../data/repo'
@@ -6,6 +6,7 @@ import { money, monthOf, monthLabel, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { TransactionForm } from '../components/TransactionForm'
 import { ImportModal } from '../components/ImportModal'
+import { consumeBankSync, BankSyncTx } from '../import/bankSync'
 import { CounterpartiesModal } from '../components/CounterpartiesModal'
 import { CategoriesModal } from '../components/CategoriesModal'
 
@@ -13,6 +14,8 @@ export function TransactionsPage() {
   const { uid, accounts, transactions, accountsById } = useData()
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
+  // ISS-18: a FinTracker Sync extension payload (captured at startup) opens the importer seeded.
+  const [bankSyncSeed, setBankSyncSeed] = useState<BankSyncTx[] | null>(null)
   const [managingPeople, setManagingPeople] = useState(false)
   const [managingCats, setManagingCats] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
@@ -20,6 +23,11 @@ export function TransactionsPage() {
   const [kindFilter, setKindFilter] = useState<'' | TxKind>('')
   const [monthFilter, setMonthFilter] = useState('')
   const [catFilter, setCatFilter] = useState('')
+
+  useEffect(() => {
+    const seed = consumeBankSync()
+    if (seed) { setBankSyncSeed(seed); setImporting(true) }
+  }, [])
 
   const months = useMemo(
     () => [...new Set(transactions.map(t => monthOf(t.date)))].sort().reverse(), [transactions])
@@ -119,7 +127,7 @@ export function TransactionsPage() {
 
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
       {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
-      {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} existingTransfers={existingTransfers} onClose={() => setImporting(false)} />}
+      {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} existingTransfers={existingTransfers} seed={bankSyncSeed} onClose={() => { setImporting(false); setBankSyncSeed(null) }} />}
       {managingPeople && <CounterpartiesModal uid={uid} transactions={transactions} onClose={() => setManagingPeople(false)} />}
       {managingCats && <CategoriesModal uid={uid} transactions={transactions} onClose={() => setManagingCats(false)} />}
     </div>
