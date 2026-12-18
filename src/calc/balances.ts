@@ -124,6 +124,22 @@ export function spendingByCategory(txs: Transaction[]): Record<string, number> {
   return out
 }
 
+/**
+ * NET spending WITHIN one category, split by subcategory (ISS-9). Same refund-netting rule
+ * as spendingByCategory. Blank subcategories bucket under '(unlabeled)'.
+ */
+export function spendingBySubcategory(txs: Transaction[], category: string): Record<string, number> {
+  const out: Record<string, number> = {}
+  const cat = category.toLowerCase()
+  for (const tx of txs) {
+    if (!tx.category || tx.category.toLowerCase() !== cat) continue
+    const key = (tx.subcategory ?? '').trim() || '(unlabeled)'
+    if (tx.kind === 'expense') out[key] = round((out[key] ?? 0) + tx.amount)
+    else if (tx.kind === 'income') out[key] = round((out[key] ?? 0) - tx.amount)
+  }
+  return out
+}
+
 export interface CashFlow { income: number; expense: number; net: number }
 
 /**

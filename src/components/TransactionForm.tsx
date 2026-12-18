@@ -18,6 +18,7 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   const [date, setDate] = useState(seed.date ?? todayISO())
   const [description, setDescription] = useState(seed.description ?? '')
   const [category, setCategory] = useState(seed.category ?? '')
+  const [subcategory, setSubcategory] = useState(seed.subcategory ?? '')
   const [accountId, setAccountId] = useState(seed.accountId ?? '')
   const [fromAccountId, setFromAccountId] = useState(seed.fromAccountId ?? '')
   const [toAccountId, setToAccountId] = useState(seed.toAccountId ?? '')
@@ -45,6 +46,16 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
       : []
     return [...base, ...extra]
   }, [kind, customCats, categoryDefs])
+  // ISS-9: suggest subcategories already used within the chosen category.
+  const subcatOptions = useMemo(() => {
+    const cat = category.trim().toLowerCase()
+    if (!cat) return []
+    const set = new Set<string>()
+    for (const t of transactions) {
+      if ((t.category ?? '').toLowerCase() === cat && t.subcategory?.trim()) set.add(t.subcategory.trim())
+    }
+    return [...set].sort()
+  }, [transactions, category])
 
   const valid = Number(amount) > 0 && (kind === 'transfer'
     ? fromAccountId && toAccountId && fromAccountId !== toAccountId
@@ -62,7 +73,11 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
       importBatchId: existing?.importBatchId,
     }
     if (kind === 'transfer') return { ...base, fromAccountId, toAccountId }
-    const single = { ...base, accountId, category: category.trim() || undefined }
+    const single = {
+      ...base, accountId,
+      category: category.trim() || undefined,
+      subcategory: (category.trim() && subcategory.trim()) || undefined,
+    }
     return kind === 'income' ? { ...single, incomeType } : single
   }
 
@@ -162,6 +177,13 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
                 )
               })}
             </div>
+            {category.trim() && (
+              <div>
+                <label className={labelCls}>Subcategory <span className="text-faint">(optional)</span></label>
+                <input className={field} value={subcategory} onChange={e => setSubcategory(e.target.value)} placeholder="e.g. Gas, Coffee, Rent" list="ft-subcats" />
+                <datalist id="ft-subcats">{subcatOptions.map(s => <option key={s} value={s} />)}</datalist>
+              </div>
+            )}
             {kind === 'income' && (
               <div>
                 <label className={labelCls}>Income type</label>

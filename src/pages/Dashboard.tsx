@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useData } from '../data/DataProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { Account, Transaction } from '../types'
-import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory, incomeSplit } from '../calc/balances'
+import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory, spendingBySubcategory, incomeSplit } from '../calc/balances'
 import { cardSummary, utilizationBand, CardSummary } from '../calc/cards'
 import { upcomingDues, DueItem } from '../calc/dues'
 import { categoryMeta } from '../lib/categories'
@@ -58,6 +58,15 @@ export function DashboardPage() {
       .sort((a, b) => b[1] - a[1])
     const catTotal = cats.reduce((s, [, v]) => s + v, 0)
 
+    // ISS-9: subcategory split per category, only where it adds detail (a real label split).
+    const subcats: Record<string, [string, number][]> = {}
+    for (const [name] of cats) {
+      const entries = Object.entries(spendingBySubcategory(monthTxs, name))
+        .filter(([, v]) => v > 0)
+        .sort((a, b) => b[1] - a[1])
+      if (entries.length > 1 || (entries.length === 1 && entries[0][0] !== '(unlabeled)')) subcats[name] = entries
+    }
+
     const months = lastNMonths(6, month)
     const trend = months.map(m => netWorthAsOf(accounts, transactions, monthEnd(m)))
     const flow = months.map(m => {
@@ -74,7 +83,7 @@ export function DashboardPage() {
       return balance(b, transactions) - balance(a, transactions)
     })
 
-    return { headlineNw, nwDelta, cf, prevCf, split, prevSplit, cats, catTotal, months, trend, flow, recent, ranked }
+    return { headlineNw, nwDelta, cf, prevCf, split, prevSplit, cats, catTotal, subcats, months, trend, flow, recent, ranked }
   }, [accounts, active, transactions, month, isCurrentMonth])
 
   if (accounts.length === 0) {
@@ -158,7 +167,7 @@ export function DashboardPage() {
           {d.cats.length === 0
             ? <Empty>No spending recorded this month.</Empty>
             : d.cats.slice(0, 6).map(([name, v]) => (
-              <CategoryBar key={name} name={name} value={v} pct={d.catTotal ? (v / d.cats[0][1]) * 100 : 0} />
+              <CategoryBar key={name} name={name} value={v} pct={d.catTotal ? (v / d.cats[0][1]) * 100 : 0} subcats={d.subcats[name]} />
             ))}
         </Card>
 
@@ -330,17 +339,33 @@ function CashflowChart({ flow }: { flow: { m: string; income: number; expense: n
   )
 }
 
-function CategoryBar({ name, value, pct }: { name: string; value: number; pct: number }) {
+function CategoryBar({ name, value, pct, subcats }: { name: string; value: number; pct: number; subcats?: [string, number][] }) {
   const { color, icon } = categoryMeta(name)
+  const [open, setOpen] = useState(false)
+  const canExpand = !!subcats && subcats.length > 0
   return (
     <div className="py-2">
       <div className="mb-1 flex items-center justify-between text-[13px]">
-        <span className="flex items-center gap-2 text-ink"><span>{icon}</span>{name}</span>
+        <button type="button" disabled={!canExpand} onClick={() => setOpen(o => !o)}
+          className={`flex items-center gap-2 text-ink ${canExpand ? 'hover:opacity-80' : 'cursor-default'}`}>
+          <span>{icon}</span>{name}
+          {canExpand && <span className="text-[10px] text-faint">{open ? '▾' : '▸'}</span>}
+        </button>
         <span className="font-semibold tabular-nums text-ink">{money(value)}</span>
       </div>
       <div className="h-2 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
         <div className="h-full rounded-full" style={{ width: `${Math.max(6, pct)}%`, background: color }} />
       </div>
+      {open && canExpand && (
+        <div className="mt-1.5 space-y-1 pl-6">
+          {subcats!.map(([sn, sv]) => (
+            <div key={sn} className="flex items-center justify-between text-[12px] text-muted">
+              <span>{sn === '(unlabeled)' ? 'Unlabeled' : sn}</span>
+              <span className="tabular-nums">{money(sv)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

@@ -11,6 +11,7 @@ import {
   accountsMissingTx,
   balanceByCounterparty,
   incomeSplit,
+  spendingBySubcategory,
 } from '../balances'
 
 // ---- tiny factories so tests read like the spec scenarios ----
@@ -222,6 +223,26 @@ describe('ISS-7 — incomeSplit (earned vs unearned)', () => {
   it('ignores expenses and transfers', () => {
     const txs = [tx('expense', 100, { accountId: 'a' }), tx('transfer', 500, { fromAccountId: 'a', toAccountId: 'b' })]
     expect(incomeSplit(txs)).toEqual({ earned: 0, unearned: 0 })
+  })
+})
+
+describe('ISS-9 — spendingBySubcategory', () => {
+  it('splits a category by subcategory and nets refunds, bucketing blanks', () => {
+    const txs = [
+      tx('expense', 40, { accountId: 'a', category: 'Transport', subcategory: 'Gas' }),
+      tx('expense', 20, { accountId: 'a', category: 'Transport', subcategory: 'Gas' }),
+      tx('expense', 15, { accountId: 'a', category: 'Transport', subcategory: 'Parking' }),
+      tx('expense', 10, { accountId: 'a', category: 'Transport' }), // no subcategory
+      tx('income', 5, { accountId: 'a', category: 'Transport', subcategory: 'Gas' }), // refund
+      tx('expense', 99, { accountId: 'a', category: 'Food & dining' }), // other category ignored
+    ]
+    expect(spendingBySubcategory(txs, 'Transport')).toEqual({ Gas: 55, Parking: 15, '(unlabeled)': 10 })
+  })
+
+  it('is case-insensitive on the category and empty for an unused one', () => {
+    const txs = [tx('expense', 30, { accountId: 'a', category: 'Shopping', subcategory: 'Clothes' })]
+    expect(spendingBySubcategory(txs, 'shopping')).toEqual({ Clothes: 30 })
+    expect(spendingBySubcategory(txs, 'Travel')).toEqual({})
   })
 })
 
