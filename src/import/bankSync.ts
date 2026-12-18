@@ -47,18 +47,23 @@ export function parseBankSyncHash(hash: string): BankSyncTx[] | null {
 }
 
 /**
- * Map extension transactions to signed-cash RawRows for buildCandidates. The extension
- * gives a positive magnitude plus a `type`; mirror the sign it SHOWS the user — income is
- * money in (+), everything else is money out (−). On a credit card a payment is tagged
- * `transfer`; it imports as money-out by this rule, and the user routes it to the funding
- * account (a routing rule) or flips it in the review step — same as every other import.
+ * Map extension transactions to signed-cash RawRows for buildCandidates. The extension gives
+ * a positive magnitude plus a `type`. Both `income` (e.g. a refund/credit) and `transfer`
+ * (a credit-card bill PAYMENT) are money IN to the imported account (+) — a payment reduces
+ * what the card owes, so it must never import as spending; everything else is money out (−).
+ * A `transfer` row has no counterpart account here, so by default it lands as income; add a
+ * routing rule (pattern → the funding account) and buildCandidates makes it a real transfer
+ * INTO the card (money-in → from = funding account, to = card). The review step shows it first.
  */
 export function bankSyncToRows(txs: BankSyncTx[]): RawRow[] {
-  return txs.map(t => ({
-    date: t.date,
-    amount: round(t.type === 'income' ? Math.abs(t.amount) : -Math.abs(t.amount)),
-    description: t.description,
-  }))
+  return txs.map(t => {
+    const moneyIn = t.type === 'income' || t.type === 'transfer'
+    return {
+      date: t.date,
+      amount: round(moneyIn ? Math.abs(t.amount) : -Math.abs(t.amount)),
+      description: t.description,
+    }
+  })
 }
 
 /**

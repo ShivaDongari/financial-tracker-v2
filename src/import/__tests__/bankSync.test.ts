@@ -44,9 +44,9 @@ describe('parseBankSyncHash', () => {
 })
 
 describe('bankSyncToRows — sign from type', () => {
-  it('income is money in (+), expense and transfer are money out (−)', () => {
+  it('expense is money out (−); income and a card payment (transfer) are money in (+)', () => {
     const rows = bankSyncToRows(sample)
-    expect(rows.map(r => r.amount)).toEqual([-53.46, -200, 15])
+    expect(rows.map(r => r.amount)).toEqual([-53.46, 200, 15])
   })
 
   it('a missing type defaults to money out', () => {
@@ -60,19 +60,19 @@ describe('bankSyncToRows → buildCandidates (end to end)', () => {
     let n = 0
     const cands = buildCandidates(rows, { account: acct, batchId: 'b1', existing: new Set(), newId: () => `id${++n}` })
     expect(cands[0].tx).toMatchObject({ kind: 'expense', amount: 53.46 })
-    expect(cands[1].tx).toMatchObject({ kind: 'expense', amount: 200 }) // payment: user routes it to a transfer
+    expect(cands[1].tx).toMatchObject({ kind: 'income', amount: 200 }) // payment: money in, reduces card owed (route to a transfer)
     expect(cands[2].tx).toMatchObject({ kind: 'income', amount: 15 })
     expect(cands.every(c => c.tx.externalId?.startsWith('csv:zolve:'))).toBe(true)
   })
 
-  it('a routing rule turns the bill payment into a transfer to the funding account', () => {
+  it('a routing rule turns the bill payment into a transfer INTO the card from the funding account', () => {
     const rows = bankSyncToRows(sample)
     let n = 0
     const cands = buildCandidates(rows, {
       account: acct, batchId: 'b1', existing: new Set(), newId: () => `id${++n}`,
       routingRules: [{ id: 'r1', pattern: 'Bill Payment', targetAccountId: 'chase', counterparty: 'Chase' }],
     })
-    // money out of the card → from card, to Chase (user can flip in review if needed)
-    expect(cands[1].tx).toMatchObject({ kind: 'transfer', amount: 200, fromAccountId: 'zolve', toAccountId: 'chase' })
+    // money IN to the card → from = funding account (Chase), to = card (Zolve)
+    expect(cands[1].tx).toMatchObject({ kind: 'transfer', amount: 200, fromAccountId: 'chase', toAccountId: 'zolve' })
   })
 })
