@@ -142,6 +142,24 @@ export function cashFlow(txs: Transaction[]): CashFlow {
   return { income, expense, net: round(income - expense) }
 }
 
+export interface IncomeSplit { earned: number; unearned: number }
+
+/**
+ * ISS-7: split income into EARNED (salary/work) vs UNEARNED (gifts, refunds, interest,
+ * reimbursements). Income with no `incomeType` counts as earned (the common case), so a
+ * ledger with nothing tagged yields earned === total income. Expenses/transfers ignored.
+ */
+export function incomeSplit(txs: Transaction[]): IncomeSplit {
+  let earned = 0
+  let unearned = 0
+  for (const t of txs) {
+    if (t.kind !== 'income') continue
+    if (t.incomeType === 'unearned') unearned += t.amount
+    else earned += t.amount
+  }
+  return { earned: round(earned), unearned: round(unearned) }
+}
+
 /**
  * Net worth as of a calendar date (inclusive): only accounts opened by then,
  * counting only ledger legs dated on or before `date`. Used for the trend sparkline

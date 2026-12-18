@@ -22,6 +22,7 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   const [fromAccountId, setFromAccountId] = useState(seed.fromAccountId ?? '')
   const [toAccountId, setToAccountId] = useState(seed.toAccountId ?? '')
   const [counterparty, setCounterparty] = useState(seed.counterparty ?? '')
+  const [incomeType, setIncomeType] = useState<'earned' | 'unearned'>(seed.incomeType ?? 'earned')
   const [pending, setPending] = useState(seed.pending ?? false)
   // ISS-4: accounts whose opening date is after this tx's date would silently drop it.
   const [warn, setWarn] = useState<{ tx: Transaction; missing: Account[] } | null>(null)
@@ -59,9 +60,9 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
       externalId: existing?.externalId,
       importBatchId: existing?.importBatchId,
     }
-    return kind === 'transfer'
-      ? { ...base, fromAccountId, toAccountId }
-      : { ...base, accountId, category: category.trim() || undefined }
+    if (kind === 'transfer') return { ...base, fromAccountId, toAccountId }
+    const single = { ...base, accountId, category: category.trim() || undefined }
+    return kind === 'income' ? { ...single, incomeType } : single
   }
 
   // Write the tx, optionally backdating the given accounts' opening date to the tx date
@@ -160,6 +161,24 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
                 )
               })}
             </div>
+            {kind === 'income' && (
+              <div>
+                <label className={labelCls}>Income type</label>
+                <div className="flex gap-2">
+                  {([['earned', 'Earned', 'salary, work'], ['unearned', 'Unearned', 'gift, refund, interest']] as const).map(([val, title, hint]) => (
+                    <button
+                      type="button"
+                      key={val}
+                      onClick={() => setIncomeType(val)}
+                      className={`flex-1 rounded-lg border px-3 py-2 text-left text-xs transition ${incomeType === val ? 'border-accent bg-accent/15 text-accent' : 'border-track text-muted hover:border-accent/50'}`}
+                    >
+                      <div className="font-semibold">{title}</div>
+                      <div className="text-[11px] opacity-70">{hint}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
 
