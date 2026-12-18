@@ -62,6 +62,9 @@ export interface Transaction {
   // expense / income — single account:
   accountId?: string
   category?: string
+  /** income only (ISS-7): 'earned' = salary/work; 'unearned' = gift, refund, interest, reimbursement.
+   *  Undefined counts as earned (the common case), so untagged income behaves as before. */
+  incomeType?: 'earned' | 'unearned'
 
   // transfer — two accounts (one charge leg, one credit leg).
   // A loan to a person is a transfer into a 'receivable' account (spec §4.4):

@@ -10,6 +10,7 @@ import {
   netWorthAsOf,
   accountsMissingTx,
   balanceByCounterparty,
+  incomeSplit,
 } from '../balances'
 
 // ---- tiny factories so tests read like the spec scenarios ----
@@ -200,6 +201,27 @@ describe('ISS-4 — guard against a tx dated before an account opening date', ()
     expect(accountsMissingTx(tooEarly, [card]).map(a => a.id)).toEqual(['cc'])
     const onOrAfter = tx('expense', 20, { accountId: 'cc', date: '2026-12-05', category: 'Food' })
     expect(accountsMissingTx(onOrAfter, [card])).toEqual([])
+  })
+})
+
+describe('ISS-7 — incomeSplit (earned vs unearned)', () => {
+  it('counts untagged income as earned', () => {
+    const txs = [tx('income', 3000, { accountId: 'a' }), tx('expense', 100, { accountId: 'a' })]
+    expect(incomeSplit(txs)).toEqual({ earned: 3000, unearned: 0 })
+  })
+
+  it('splits tagged unearned from earned (untagged → earned)', () => {
+    const txs = [
+      tx('income', 3000, { accountId: 'a', incomeType: 'earned' }),
+      tx('income', 200, { accountId: 'a', incomeType: 'unearned' }),
+      tx('income', 50, { accountId: 'a' }),
+    ]
+    expect(incomeSplit(txs)).toEqual({ earned: 3050, unearned: 200 })
+  })
+
+  it('ignores expenses and transfers', () => {
+    const txs = [tx('expense', 100, { accountId: 'a' }), tx('transfer', 500, { fromAccountId: 'a', toAccountId: 'b' })]
+    expect(incomeSplit(txs)).toEqual({ earned: 0, unearned: 0 })
   })
 })
 

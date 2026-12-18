@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useData } from '../data/DataProvider'
 import { useAuth } from '../auth/AuthProvider'
 import { Account, Transaction } from '../types'
-import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory } from '../calc/balances'
+import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory, incomeSplit } from '../calc/balances'
 import { cardSummary, utilizationBand, CardSummary } from '../calc/cards'
 import { upcomingDues, DueItem } from '../calc/dues'
 import { categoryMeta } from '../lib/categories'
@@ -49,6 +49,8 @@ export function DashboardPage() {
 
     const cf = cashFlow(monthTxs)
     const prevCf = cashFlow(prevTxs)
+    const split = incomeSplit(monthTxs)       // ISS-7: earned vs unearned
+    const prevSplit = incomeSplit(prevTxs)
 
     const byCat = spendingByCategory(monthTxs)
     const cats = Object.entries(byCat)
@@ -72,7 +74,7 @@ export function DashboardPage() {
       return balance(b, transactions) - balance(a, transactions)
     })
 
-    return { headlineNw, nwDelta, cf, prevCf, cats, catTotal, months, trend, flow, recent, ranked }
+    return { headlineNw, nwDelta, cf, prevCf, split, prevSplit, cats, catTotal, months, trend, flow, recent, ranked }
   }, [accounts, active, transactions, month, isCurrentMonth])
 
   if (accounts.length === 0) {
@@ -81,8 +83,11 @@ export function DashboardPage() {
     )
   }
 
-  const savedPct = d.cf.income > 0 ? Math.round((d.cf.net / d.cf.income) * 100) : 0
-  const prevSavedPct = d.prevCf.income > 0 ? Math.round((d.prevCf.net / d.prevCf.income) * 100) : 0
+  // ISS-7: savings rate is measured against EARNED income (salary/work), so gifts/refunds
+  // don't inflate it. With nothing tagged unearned, earned === income and this is unchanged.
+  const earnedNet = d.split.earned - d.cf.expense
+  const savedPct = d.split.earned > 0 ? Math.round((earnedNet / d.split.earned) * 100) : 0
+  const prevSavedPct = d.prevSplit.earned > 0 ? Math.round(((d.prevSplit.earned - d.prevCf.expense) / d.prevSplit.earned) * 100) : 0
 
   return (
     <div className="space-y-4">
@@ -127,7 +132,7 @@ export function DashboardPage() {
             : d.recent.map(t => <ActivityRow key={t.id} tx={t} accounts={accountsById} />)}
         </Card>
 
-        <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} net={d.cf.net} month={month} />
+        <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} earnedNet={earnedNet} unearned={d.split.unearned} month={month} />
       </div>
 
       {/* obligations: what's due soon + credit cards */}
@@ -376,17 +381,20 @@ function AccountRow({ account, txs }: { account: Account; txs: Transaction[] }) 
   )
 }
 
-function SaveCard({ savedPct, prevSavedPct, net, month }: { savedPct: number; prevSavedPct: number; net: number; month: string }) {
+function SaveCard({ savedPct, prevSavedPct, earnedNet, unearned, month }: { savedPct: number; prevSavedPct: number; earnedNet: number; unearned: number; month: string }) {
   const up = savedPct >= prevSavedPct
-  const positive = net >= 0
+  const positive = earnedNet >= 0
   return (
     <div className="card p-[18px] text-white" style={{ background: 'linear-gradient(145deg, var(--accent), var(--accent2))', border: 'none' }}>
       <h4 className="mb-1.5 text-[16px] font-semibold">{positive ? "You're saving" : 'Overspending'} in {monthShort(month)}</h4>
       <p className="text-[12.5px] leading-relaxed text-white/90">
         {positive
-          ? `You saved ${savedPct}% of income${prevSavedPct ? ` — ${up ? 'up from' : 'down from'} ${prevSavedPct}% last month` : ''}.`
-          : `You spent ${money(-net)} more than you earned this month.`}
+          ? `You saved ${savedPct}% of earned income${prevSavedPct ? ` — ${up ? 'up from' : 'down from'} ${prevSavedPct}% last month` : ''}.`
+          : `You spent ${money(-earnedNet)} more than you earned this month.`}
       </p>
+      {unearned > 0 && (
+        <p className="mt-1 text-[12px] text-white/75">+ {money(unearned)} other income (gifts, refunds) — not counted toward your savings rate.</p>
+      )}
       <Link to="/transactions" className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-2 text-[13px] font-semibold hover:bg-white/25">
         See breakdown →
       </Link>
