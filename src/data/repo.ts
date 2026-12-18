@@ -14,11 +14,12 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { firestore } from '../firebase'
-import { Account, RecurringBill, Transaction } from '../types'
+import { Account, CustomCategory, RecurringBill, Transaction } from '../types'
 
 const accCol = (uid: string) => collection(firestore, 'users', uid, 'v2_accounts')
 const txCol = (uid: string) => collection(firestore, 'users', uid, 'v2_transactions')
 const billCol = (uid: string) => collection(firestore, 'users', uid, 'v2_recurring')
+const catCol = (uid: string) => collection(firestore, 'users', uid, 'v2_categories')
 
 export const newId = (): string => crypto.randomUUID()
 
@@ -60,6 +61,17 @@ export async function putRecurring(uid: string, bill: RecurringBill): Promise<vo
 }
 export async function removeRecurring(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(billCol(uid), id))
+}
+
+// ISS-17 Phase 2: custom category definitions (doc id = name).
+export function subscribeCategories(uid: string, cb: (cats: CustomCategory[]) => void) {
+  return onSnapshot(catCol(uid), snap => cb(snap.docs.map(d => d.data() as CustomCategory)))
+}
+export async function putCategory(uid: string, cat: CustomCategory): Promise<void> {
+  await setDoc(doc(catCol(uid), cat.name), cat)
+}
+export async function removeCategory(uid: string, name: string): Promise<void> {
+  await deleteDoc(doc(catCol(uid), name))
 }
 
 /** Import dedup: has a transaction with this bank-provided id already landed? */
