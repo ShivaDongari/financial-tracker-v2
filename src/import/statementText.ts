@@ -61,6 +61,13 @@ const DATE_RE = new RegExp(
 // Accepts $, thousands commas, leading/trailing −, wrapping parens, trailing CR/DR.
 const AMOUNT_RE = /\(?\s*-?\s*\$?\s*\d[\d,]*\.\d{2}\s*-?\s*\)?(?:\s*(?:CR|DR))?/gi
 
+// A "time • category" line (portal rows put this between the merchant and the amount),
+// e.g. "23:00 • MISCELLANEOUS" — chrome, never a description.
+const TIME_CAT_RE = /^\d{1,2}:\d{2}\b/
+
+// Statement summary / total lines that carry an amount but are NOT transactions.
+const SUMMARY_RE = /\b(sub\s*-?\s*total|^\s*total\b|new balance|previous balance|minimum payment|payment due|current due|past due|over\s*limit|available credit|credit limit|cash advance|interest charge[d]?|fees? charged|balance subject)\b/i
+
 /** Convert one candidate date token to YYYY-MM-DD, or null if it isn't a real date. */
 function tokenToIso(tokenRaw: string, defaultYear: number): string | null {
   const token = tokenRaw.trim()
@@ -107,45 +114,96 @@ function inferYear(text: string, override?: number): number {
   return new Date().getFullYear()
 }
 
+interface DateHit { text: string; index: number; iso: string }
+
+/** Description = the line with the given date tokens and amount token stripped out. */
+function describe(line: string, dateHits: DateHit[], amtMatch: RegExpMatchArray | null): string {
+  let desc = line
+  if (amtMatch) {
+    const start = amtMatch.index ?? 0
+    desc = line.slice(0, start) + ' \u0000 ' + line.slice(start + amtMatch[0].length)
+  }
+  for (const d of dateHits) desc = desc.replace(d.text, ' ')
+  return desc
+    .replace(/\u0000/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s,;:·—–•\-]+|[\s,;:·—–•\-]+$/g, '')
+    .trim()
+}
+
 /**
- * Parse pasted statement text into recognized transaction lines. A line is kept only
- * when it yields BOTH a valid date and a money amount; everything else is counted as
- * skipped. The row's date is the FIRST valid date on the line (statements often list a
- * transaction date and a posting date); its amount is the LAST money token (so a leading
- * reference/price in the description doesn't win over the real amount at the end).
+ * Parse pasted statement text into recognized transaction lines. Handles BOTH common
+ * layouts, line by line:
+ *
+ *  1. One line per transaction — the line carries a date AND an amount (bank/CSV-style
+ *     statement text, e.g. a PDF line like "11/12/2026  ACME FUEL 00123 TX USA  $52.63").
+ *     The date is the FIRST valid date on the line (statements often show a transaction
+ *     and a posting date); the amount is the LAST money token.
+ *
+ *  2. Grouped by date header — a line that is just a date ("16 Dec 2026") sets the date
+ *     for the rows beneath it, and each transaction's amount sits on its own line (Zolve's
+ *     web portal, and many bank web pages: merchant, then "time • category", then amount).
+ *     The description is taken from the amount line itself, else the nearest preceding
+ *     non-"time • category" line.
+ *
+ * Summary/total lines that carry an amount (Sub Total, New Balance, …) are ignored. An
+ * amount that can't be placed (no date in sight) is counted in `skipped`. Everything is
+ * shown in the preview before saving, so misreads are caught by eye.
  */
 export function parseStatementText(text: string, opts?: { defaultYear?: number }): ParsedStatement {
   const defaultYear = inferYear(text, opts?.defaultYear)
   const rows: StatementLine[] = []
   let total = 0
   let skipped = 0
+  let currentDate: string | null = null // the active date header for grouped rows
+  let descBuffer: string[] = []          // recent non-date, non-amount lines (merchant names)
+
+  const emit = (date: string, description: string, amount: number) => {
+    rows.push({ date, description: description || 'Transaction', amount: round(amount) })
+  }
 
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim()
     if (!line) continue
     total++
 
-    // Dates — keep only tokens that validate as real dates.
-    const dateMatches = [...line.matchAll(DATE_RE)]
+    const dateHits = [...line.matchAll(DATE_RE)]
       .map(mm => ({ text: mm[0], index: mm.index ?? 0, iso: tokenToIso(mm[0], defaultYear) }))
-      .filter(d => d.iso)
-
-    // Amounts — the last money token on the line is the transaction amount.
+      .filter((d): d is DateHit => !!d.iso)
     const amtMatches = [...line.matchAll(AMOUNT_RE)]
-    if (dateMatches.length === 0 || amtMatches.length === 0) { skipped++; continue }
+    const amtMatch = amtMatches.length ? amtMatches[amtMatches.length - 1] : null
+    const amount = amtMatch ? tokenToAmount(amtMatch[0]) : NaN
+    const hasAmount = amtMatch !== null && !isNaN(amount) && round(Math.abs(amount)) !== 0
 
-    const amtMatch = amtMatches[amtMatches.length - 1]
-    const amount = tokenToAmount(amtMatch[0])
-    if (isNaN(amount) || round(Math.abs(amount)) === 0) { skipped++; continue }
+    // (1) One line per transaction: date + amount together.
+    if (dateHits.length > 0 && hasAmount) {
+      emit(dateHits[0].iso, describe(line, dateHits, amtMatch), amount)
+      descBuffer = []
+      continue
+    }
 
-    // Description = the line with every date token and the chosen amount token stripped.
-    const amtStart = amtMatch.index ?? 0
-    const amtEnd = amtStart + amtMatch[0].length
-    let desc = line.slice(0, amtStart) + ' \u0000 ' + line.slice(amtEnd) // mark the removed amount
-    for (const d of dateMatches) desc = desc.replace(d.text, ' ')
-    desc = desc.replace(/\u0000/g, '').replace(/\s+/g, ' ').replace(/^[\s,;:·—–-]+|[\s,;:·—–-]+$/g, '').trim()
+    // (2a) A date-only line → a header the following grouped rows inherit. Require the
+    //      line to be essentially just the date, so a merchant line that merely contains
+    //      a date-like token isn't mistaken for a header.
+    if (dateHits.length > 0 && !hasAmount) {
+      if (describe(line, dateHits, null).length <= 3) { currentDate = dateHits[0].iso; descBuffer = []; continue }
+      // else: falls through to be treated as a description candidate below
+    }
 
-    rows.push({ date: dateMatches[0].iso!, description: desc || 'Transaction', amount: round(amount) })
+    // (2b) An amount-only line → a grouped transaction under the current date header.
+    if (hasAmount && dateHits.length === 0) {
+      const onLine = describe(line, [], amtMatch)
+      const desc = onLine || [...descBuffer].reverse().find(d => d && !TIME_CAT_RE.test(d)) || ''
+      if (SUMMARY_RE.test(onLine) || (!onLine && SUMMARY_RE.test(desc))) { descBuffer = []; continue }
+      if (currentDate) emit(currentDate, desc, amount)
+      else skipped++ // an amount with no date anywhere to anchor it
+      descBuffer = []
+      continue
+    }
+
+    // (3) No usable amount → a description candidate (merchant name) for the next amount.
+    descBuffer.push(line)
+    if (descBuffer.length > 4) descBuffer.shift()
   }
 
   return { rows, skipped, total }

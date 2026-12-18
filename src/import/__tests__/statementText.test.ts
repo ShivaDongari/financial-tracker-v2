@@ -41,18 +41,17 @@ describe('parseStatementText — date + amount recognition', () => {
     expect(rows[0].description).toContain('LITER SODA PACK')
   })
 
-  it('skips lines without both a date and an amount, and counts them', () => {
+  it('ignores summary lines and counts an amount it cannot place', () => {
     const txt = [
-      'ZOLVE VISA STATEMENT',          // header, no date/amount
-      'Date Description Amount',        // header row
-      '12/15/2026 TARGET 54.00',        // real
-      'Total 54.00',                    // amount but no date
-      '',                               // blank (not counted)
+      'ZOLVE VISA STATEMENT',    // chrome, no amount
+      '12/15/2026 TARGET 54.00', // real single-line transaction
+      'Sub Total 54.00',         // summary amount → ignored, not a transaction
+      '19.99',                   // an amount with no date to anchor it → skipped
     ].join('\n')
     const res = parseStatementText(txt)
     expect(res.rows).toHaveLength(1)
-    expect(res.total).toBe(4)
-    expect(res.skipped).toBe(3)
+    expect(res.rows[0]).toMatchObject({ date: '2026-12-15', amount: 54 })
+    expect(res.skipped).toBe(1)
   })
 
   it('does not mistake a merchant word+number for a date', () => {
@@ -63,6 +62,65 @@ describe('parseStatementText — date + amount recognition', () => {
 
   it('returns no rows for free text with no transactions', () => {
     expect(parseStatementText('Thank you for banking with us.').rows).toHaveLength(0)
+  })
+})
+
+describe('parseStatementText — grouped "date header" portal format (Zolve web portal)', () => {
+  // Shape of text copied from a web portal (e.g. account.zolve.com ▸ Transactions):
+  // a date header, then each row as merchant / "time • category" / amount on separate
+  // lines, with page chrome mixed in at the top. Merchants/amounts below are SYNTHETIC
+  // (never a real statement — the repo is public).
+  const portal = [
+    'Transactions', 'Home / Transactions', 'Back',
+    'Settled', 'All', 'Card Spends', 'Bill Payments',
+    '16 Dec 2026',
+    'Blue Diner',
+    '23:00 • MISCELLANEOUS',
+    '$12.34',
+    '14 Dec 2026',
+    'Acme Pet Store #0435',
+    '12:01 • PET SHOPS, PET FOODS AND SUPPLIES STORES',
+    '$26.45',
+    '[Pmt] Card Payment',
+    '11:18 • MISCELLANEOUS',
+    '$200.00',
+    '07 Dec 2026',
+    'Fresh Market Co',
+    '13:15 • GROCERY STORES OR SUPERMARKETS',
+    '$39.49',
+    'Globex Rentals Inc',
+    '18:26 • REAL ESTATE AGENTS AND MANAGERS-RENTALS',
+    '$1,234.56',
+  ].join('\n')
+
+  it('carries the date header down and uses the merchant line as the description', () => {
+    const { rows } = parseStatementText(portal)
+    expect(rows).toEqual([
+      { date: '2026-12-16', description: 'Blue Diner', amount: 12.34 },
+      { date: '2026-12-14', description: 'Acme Pet Store #0435', amount: 26.45 },
+      { date: '2026-12-14', description: '[Pmt] Card Payment', amount: 200 },
+      { date: '2026-12-07', description: 'Fresh Market Co', amount: 39.49 },
+      { date: '2026-12-07', description: 'Globex Rentals Inc', amount: 1234.56 },
+    ])
+  })
+
+  it('never turns page chrome or a "time • category" line into a transaction', () => {
+    const { rows } = parseStatementText(portal)
+    expect(rows.some(r => /MISCELLANEOUS|GROCERY|Transactions|Card Spends/.test(r.description))).toBe(false)
+  })
+
+  it('out-positive makes portal charges money out (expenses)', () => {
+    const rows = statementLinesToRows(parseStatementText(portal).rows, 'out-positive')
+    expect(rows.every(r => r.amount < 0)).toBe(true) // all shown positive on the portal → all charges
+  })
+
+  it('handles the amount on the same line as the merchant (no separate amount line)', () => {
+    const txt = '16 Dec 2026\nBlue Diner $12.34\nAcme Pet Store #0435 $26.45'
+    const { rows } = parseStatementText(txt)
+    expect(rows).toEqual([
+      { date: '2026-12-16', description: 'Blue Diner', amount: 12.34 },
+      { date: '2026-12-16', description: 'Acme Pet Store #0435', amount: 26.45 },
+    ])
   })
 })
 
