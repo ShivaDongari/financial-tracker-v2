@@ -5,6 +5,7 @@ import { detectFormat, parseCsv, parseOfx } from '../import/parse'
 import {
   ofxToRows, csvToRows, buildCandidates, Candidate, CsvMapping, SignConvention, RoutingRule,
 } from '../import/candidates'
+import { parseStatementText, statementLinesToRows } from '../import/statementText'
 import { accountsMissingTx } from '../calc/balances'
 import { money, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
@@ -12,13 +13,15 @@ import { field, labelCls, btn, btnGhost } from './Modal'
 import { useData } from '../data/DataProvider'
 import { listCounterparties } from '../lib/counterparties'
 
-type Fmt = 'ofx' | 'csv'
+type Fmt = 'ofx' | 'csv' | 'paste'
+type Source = 'file' | 'paste'
 
 export function ImportModal({ uid, accounts, existing, existingTransfers, onClose }: {
   uid: string; accounts: Account[]; existing: Set<string>; existingTransfers: Transaction[]; onClose: () => void
 }) {
   const { transactions } = useData()
   const counterpartyOptions = useMemo(() => listCounterparties(transactions).map(s => s.name), [transactions])
+  const [source, setSource] = useState<Source>('file')
   const [fileName, setFileName] = useState('')
   const [text, setText] = useState<string | null>(null)
   const [format, setFormat] = useState<Fmt | null>(null)
@@ -75,6 +78,24 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
     }
   }
 
+  // ISS-18: paste statement text (for issuers that only provide PDF statements, e.g. Zolve).
+  const switchSource = (s: Source) => {
+    setSource(s)
+    setText(null)
+    setFileName('')
+    setFormat(null)
+    setCsvRows([])
+    setOverrides({})
+    // Statements list charges as positive numbers (payments marked CR/−), so default
+    // pasted text to the credit-card convention. The user can still flip it.
+    setConvention(s === 'paste' ? 'out-positive' : 'out-negative')
+  }
+  const onPaste = (raw: string) => {
+    setText(raw)
+    setOverrides({})
+    setFormat(raw.trim() ? 'paste' : null)
+  }
+
   const autoMap = (header: string[]) => {
     const find = (...keys: string[]) => header.findIndex(h => keys.some(k => h.toLowerCase().includes(k)))
     const dateCol = Math.max(0, find('date', 'posted'))
@@ -96,11 +117,17 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
     reader.readAsText(f)
   }
 
+  const pasteParse = useMemo(
+    () => (format === 'paste' && text ? parseStatementText(text) : null),
+    [format, text],
+  )
+
   const rawRows = useMemo(() => {
     if (format === 'ofx' && text) return ofxToRows(parseOfx(text), convention)
     if (format === 'csv') return csvToRows(csvRows, mapping, convention, hasHeader)
+    if (format === 'paste' && pasteParse) return statementLinesToRows(pasteParse.rows, convention)
     return []
-  }, [format, text, csvRows, mapping, convention, hasHeader])
+  }, [format, text, csvRows, mapping, convention, hasHeader, pasteParse])
 
   const candidates: Candidate[] = useMemo(() => {
     if (!account) return []
@@ -174,13 +201,18 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
           </div>
         ) : (
           <div className="space-y-4">
-            {/* file + account */}
+            {/* source toggle + account */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className={labelCls}>Statement file (CSV / OFX / QFX)</label>
-                <input type="file" accept=".csv,.ofx,.qfx,.txt" onChange={onFile}
-                  className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-2 file:text-white" />
-                {fileName && <p className="mt-1 text-xs text-faint">{fileName} · detected {format?.toUpperCase()}</p>}
+                <label className={labelCls}>Where the transactions come from</label>
+                <div className="inline-flex rounded-lg border border-track p-0.5 text-sm">
+                  {(['file', 'paste'] as Source[]).map(s => (
+                    <button key={s} type="button" onClick={() => switchSource(s)}
+                      className={`rounded-md px-3 py-1.5 font-medium transition ${source === s ? 'bg-accent text-white' : 'text-muted hover:text-ink'}`}>
+                      {s === 'file' ? 'Upload file' : 'Paste text'}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div>
                 <label className={labelCls}>Import into account</label>
@@ -190,6 +222,37 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
                 </select>
               </div>
             </div>
+
+            {source === 'file' ? (
+              <div>
+                <label className={labelCls}>Statement file (CSV / OFX / QFX)</label>
+                <input type="file" accept=".csv,.ofx,.qfx,.txt" onChange={onFile}
+                  className="block w-full text-sm text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-accent file:px-3 file:py-2 file:text-white" />
+                {fileName && <p className="mt-1 text-xs text-faint">{fileName} · detected {format?.toUpperCase()}</p>}
+              </div>
+            ) : (
+              <div>
+                <label className={labelCls}>Paste statement / transaction text</label>
+                <p className="mb-2 text-xs text-faint">
+                  For cards that only give PDF statements (e.g. Zolve): copy the transaction lines from the statement or
+                  web portal and paste them here. Each line needs a date and an amount — anything else is skipped. Review
+                  everything in the preview before importing.
+                </p>
+                <textarea
+                  className={`${field} min-h-[120px] font-mono text-xs`}
+                  placeholder={'12/15/2026  AMAZON.COM  45.23\n12/14/2026  PAYMENT THANK YOU  200.00 CR\n12/12/2026  WALMART GROCERY  88.40'}
+                  value={source === 'paste' ? (text ?? '') : ''}
+                  onChange={e => onPaste(e.target.value)}
+                />
+                {pasteParse && (
+                  <p className={`mt-1 text-xs ${pasteParse.rows.length ? 'text-faint' : 'text-neg'}`}>
+                    {pasteParse.rows.length} line{pasteParse.rows.length === 1 ? '' : 's'} recognized
+                    {pasteParse.skipped > 0 && ` · ${pasteParse.skipped} skipped (no date + amount)`}
+                    {pasteParse.rows.length === 0 && ' — check that each line has a date and a dollar amount'}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* mapping / options */}
             {text && (
