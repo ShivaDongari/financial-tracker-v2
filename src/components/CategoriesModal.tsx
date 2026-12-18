@@ -29,7 +29,11 @@ export function CategoriesModal({ uid, transactions, onClose }: {
   // Merge categories in use with defined-but-unused ones.
   const rows = useMemo<Row[]>(() => {
     const byName = new Map<string, Row>()
-    for (const s of stats) byName.set(s.name.toLowerCase(), { ...s, defined: !!getCustomCategoryDef(s.name) })
+    for (const s of stats) {
+      const d = getCustomCategoryDef(s.name)
+      // a defined category's row should reflect its saved look, not the stale hash fallback
+      byName.set(s.name.toLowerCase(), { ...s, color: d?.color ?? s.color, icon: d?.icon ?? s.icon, defined: !!d })
+    }
     for (const d of categoryDefs) {
       if (!byName.has(d.name.toLowerCase()))
         byName.set(d.name.toLowerCase(), { name: d.name, count: 0, color: d.color, icon: d.icon, preset: false, defined: true })
