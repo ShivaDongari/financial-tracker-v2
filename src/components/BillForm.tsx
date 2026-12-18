@@ -5,16 +5,18 @@ import { money } from '../lib/format'
 import { CATEGORIES } from '../lib/categories'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
 
-export function BillForm({ uid, accounts, transactions, existing, onClose }: {
-  uid: string; accounts: Account[]; transactions: Transaction[]; existing?: RecurringBill; onClose: () => void
+export function BillForm({ uid, accounts, transactions, existing, prefill, onClose }: {
+  uid: string; accounts: Account[]; transactions: Transaction[]
+  existing?: RecurringBill; prefill?: Partial<RecurringBill>; onClose: () => void
 }) {
-  const [name, setName] = useState(existing?.name ?? '')
-  const [matchText, setMatchText] = useState(existing?.matchText ?? '')
-  const [accountId, setAccountId] = useState(existing?.accountId ?? '')
-  const [amount, setAmount] = useState(existing?.amount != null ? String(existing.amount) : '')
-  const [dayOfMonth, setDayOfMonth] = useState(existing?.dayOfMonth != null ? String(existing.dayOfMonth) : '1')
-  const [category, setCategory] = useState(existing?.category ?? '')
-  const [active, setActive] = useState(existing?.active !== false)
+  const seed = existing ?? prefill ?? {}
+  const [name, setName] = useState(seed.name ?? '')
+  const [matchText, setMatchText] = useState(seed.matchText ?? '')
+  const [accountId, setAccountId] = useState(seed.accountId ?? '')
+  const [amount, setAmount] = useState(seed.amount != null ? String(seed.amount) : '')
+  const [dayOfMonth, setDayOfMonth] = useState(seed.dayOfMonth != null ? String(seed.dayOfMonth) : '1')
+  const [category, setCategory] = useState(seed.category ?? '')
+  const [active, setActive] = useState(seed.active !== false)
 
   const active_ = accounts.filter(a => !a.archived)
   const recentExpenses = useMemo(

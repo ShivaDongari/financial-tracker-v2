@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { RecurringBill } from '../types'
 import { billStatus, DueStatus } from '../calc/dues'
+import { detectRecurring, RecurringCandidate } from '../calc/recurring'
 import { removeRecurring } from '../data/repo'
 import { money, shortDate, todayISO } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
@@ -11,6 +12,8 @@ export function BillsPage() {
   const { uid, accounts, transactions, recurring, accountsById } = useData()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<RecurringBill | null>(null)
+  const [suggesting, setSuggesting] = useState<Partial<RecurringBill> | null>(null)
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const today = todayISO()
 
   const rows = useMemo(
@@ -18,6 +21,11 @@ export function BillsPage() {
       .map(b => billStatus(b, transactions, today))
       .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0)),
     [recurring, transactions, today])
+
+  // ISS-10: suggest recurring bills detected in the ledger but not yet set up.
+  const suggestions = useMemo(
+    () => detectRecurring(transactions, recurring).filter(c => !dismissed.has(c.key)).slice(0, 8),
+    [transactions, recurring, dismissed])
 
   return (
     <div className="space-y-5">
@@ -30,6 +38,29 @@ export function BillsPage() {
         Define your regular bills once. We mark each one paid automatically when a matching transaction
         turns up — whether you typed it or imported a statement — so "What's due soon" stays honest.
       </p>
+
+      {suggestions.length > 0 && (
+        <div className="rounded-2xl border border-accent/30 bg-accent/5 p-4">
+          <div className="mb-1 flex items-center gap-2">
+            <span className="text-sm font-semibold text-ink">✨ Detected recurring charges</span>
+            <span className="text-xs text-faint">from your transactions — add the ones you want to track</span>
+          </div>
+          <div className="mt-2 divide-y divide-track">
+            {suggestions.map(c => (
+              <SuggestionRow
+                key={c.key}
+                c={c}
+                account={accountsById[c.accountId]?.name ?? '—'}
+                onAdd={() => setSuggesting({
+                  name: c.name, matchText: c.matchText, accountId: c.accountId,
+                  amount: c.amount, dayOfMonth: c.dayOfMonth, category: c.category,
+                })}
+                onDismiss={() => setDismissed(prev => new Set(prev).add(c.key))}
+              />
+            ))}
+          </div>
+        </div>
+      )}
 
       {recurring.length === 0 ? (
         <div className="card p-8 text-center">
@@ -73,6 +104,26 @@ export function BillsPage() {
 
       {adding && <BillForm uid={uid} accounts={accounts} transactions={transactions} onClose={() => setAdding(false)} />}
       {editing && <BillForm uid={uid} accounts={accounts} transactions={transactions} existing={editing} onClose={() => setEditing(null)} />}
+      {suggesting && <BillForm uid={uid} accounts={accounts} transactions={transactions} prefill={suggesting} onClose={() => setSuggesting(null)} />}
+    </div>
+  )
+}
+
+function SuggestionRow({ c, account, onAdd, onDismiss }: {
+  c: RecurringCandidate; account: string; onAdd: () => void; onDismiss: () => void
+}) {
+  const m = categoryMeta(c.category)
+  return (
+    <div className="flex items-center gap-3 py-2.5">
+      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ background: m.color }}>{m.icon}</span>
+      <div className="min-w-0">
+        <div className="font-medium text-ink">{c.name} <span className="font-normal text-faint">~{money(c.amount)}</span></div>
+        <div className="text-xs text-faint">seen {c.count}× across {c.months} months · {account} · ~day {c.dayOfMonth}</div>
+      </div>
+      <div className="ml-auto flex items-center gap-2">
+        <button className="btn !px-3 !py-1.5 text-xs" onClick={onAdd}>+ Add</button>
+        <button className="text-xs text-muted hover:text-ink" onClick={onDismiss}>Dismiss</button>
+      </div>
     </div>
   )
 }
