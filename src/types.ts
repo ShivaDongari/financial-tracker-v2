@@ -46,6 +46,19 @@ export interface RecurringBill {
   createdAt: string
 }
 
+/**
+ * ISS-17 Phase 2: a user-defined category's look + kind, persisted so a custom category
+ * (e.g. Trips, Pets) gets a chosen color/icon, an income-vs-spending kind, and shows as a
+ * permanent chip even before any transaction uses it. Doc id = name.
+ */
+export interface CustomCategory {
+  name: string
+  color: string
+  icon: string
+  kind: 'spending' | 'income'
+  createdAt: string
+}
+
 export type TxKind = 'expense' | 'income' | 'transfer'
 
 export interface Transaction {

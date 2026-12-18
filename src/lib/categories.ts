@@ -2,6 +2,8 @@
 // went" breakdown; income categories (Income, Refund) are not shown as spending.
 // Users can still type a custom category — it gets a stable color from the hash fallback.
 
+import { CustomCategory } from '../types'
+
 export interface Category {
   name: string
   color: string
@@ -33,13 +35,42 @@ const PALETTE = ['#6a6eb3', '#2aa77f', '#4c8dd0', '#c25b86', '#d78a3a', '#9b6fd0
 export const CATEGORY_NAMES = CATEGORIES.map(c => c.name)
 export const SPENDING_CATEGORIES = CATEGORIES.filter(c => c.kind === 'spending')
 
+// ISS-17 Phase 2: user-defined category looks, kept in a module registry so categoryMeta()
+// stays a plain (name) → look function. DataProvider refreshes this from Firestore.
+let CUSTOM = new Map<string, CustomCategory>()
+export function setCustomCategoryDefs(defs: CustomCategory[]): void {
+  CUSTOM = new Map(defs.map(d => [d.name.toLowerCase(), d]))
+}
+export const getCustomCategoryDef = (name?: string): CustomCategory | undefined =>
+  name ? CUSTOM.get(name.toLowerCase()) : undefined
+
 export function categoryMeta(name?: string): { color: string; icon: string } {
   if (!name) return { color: 'var(--text3)', icon: '•' }
   const known = BY_NAME.get(name.toLowerCase())
   if (known) return { color: known.color, icon: known.icon }
+  const custom = CUSTOM.get(name.toLowerCase())
+  if (custom) return { color: custom.color, icon: custom.icon }
   let h = 0
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0
   return { color: PALETTE[h % PALETTE.length], icon: name[0]?.toUpperCase() ?? '•' }
+}
+
+/** A category's kind: preset's kind, else a custom def's kind, else 'spending'. */
+export function categoryKind(name?: string): 'spending' | 'income' {
+  if (!name) return 'spending'
+  return BY_NAME.get(name.toLowerCase())?.kind ?? CUSTOM.get(name.toLowerCase())?.kind ?? 'spending'
+}
+
+/** Preset + user-defined categories of a kind, deduped by name — the always-available chips. */
+export function definedCategories(kind: 'spending' | 'income'): Category[] {
+  const out: Category[] = CATEGORIES.filter(c => c.kind === kind)
+  const seen = new Set(out.map(c => c.name.toLowerCase()))
+  for (const d of CUSTOM.values()) {
+    if (d.kind !== kind || seen.has(d.name.toLowerCase())) continue
+    out.push({ name: d.name, color: d.color, icon: d.icon, kind: d.kind })
+    seen.add(d.name.toLowerCase())
+  }
+  return out
 }
 
 export const categoryColor = (name?: string) => categoryMeta(name).color

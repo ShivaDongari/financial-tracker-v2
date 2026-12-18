@@ -4,7 +4,7 @@ import { putTransaction, putAccount, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
 import { accountsMissingTx } from '../calc/balances'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
-import { CATEGORIES, categoryMeta } from '../lib/categories'
+import { categoryMeta, definedCategories } from '../lib/categories'
 import { useData } from '../data/DataProvider'
 import { listCounterparties } from '../lib/counterparties'
 import { customCategoriesInUse } from '../lib/categoryAdmin'
@@ -31,19 +31,20 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   const opts = active.map(a => <option key={a.id} value={a.id}>{a.name}</option>)
 
   // Suggest counterparties already used, so names stay consistent (no new spelling variants).
-  const { transactions } = useData()
+  const { transactions, categoryDefs } = useData()
   const counterpartyOptions = useMemo(() => listCounterparties(transactions).map(s => s.name), [transactions])
-  // ISS-17: show custom categories (e.g. Trips, Pets) as chips/suggestions, not just presets.
+  // ISS-17: chips = presets + user-defined categories (color/icon/kind from the store),
+  // plus any in-use custom category not yet defined.
   const customCats = useMemo(() => customCategoriesInUse(transactions), [transactions])
   const chipCats = useMemo(() => {
-    const presets = CATEGORIES
-      .filter(c => (kind === 'income' ? c.kind === 'income' : c.kind === 'spending'))
+    const base = definedCategories(kind === 'income' ? 'income' : 'spending')
       .map(c => ({ name: c.name, color: c.color, icon: c.icon }))
-    const customs = kind === 'expense'
-      ? customCats.map(n => { const m = categoryMeta(n); return { name: n, color: m.color, icon: m.icon } })
+    const seen = new Set(base.map(c => c.name.toLowerCase()))
+    const extra = kind === 'expense'
+      ? customCats.filter(n => !seen.has(n.toLowerCase())).map(n => { const m = categoryMeta(n); return { name: n, color: m.color, icon: m.icon } })
       : []
-    return [...presets, ...customs]
-  }, [kind, customCats])
+    return [...base, ...extra]
+  }, [kind, customCats, categoryDefs])
 
   const valid = Number(amount) > 0 && (kind === 'transfer'
     ? fromAccountId && toAccountId && fromAccountId !== toAccountId
