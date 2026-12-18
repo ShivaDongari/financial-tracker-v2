@@ -1,0 +1,90 @@
+// FinTracker v2 — receiver for the "FinTracker Sync" browser extension (pure + tiny DOM glue).
+//
+// The extension scrapes a bank portal's DOM and hands transactions to the app by opening
+//   <app-url>/#/import?bank_sync=<encodeURIComponent(JSON.stringify(txs))>
+// Each tx is { date:'YYYY-MM-DD', description, amount:+number, type, category?, bank? }.
+//
+// We capture that payload before the router runs, then feed it through the SAME import
+// pipeline as the file/paste importers (buildCandidates → preview → dedup → putTransactions)
+// so account-pick, dedup, routing rules and the review step all apply. Nothing auto-saves.
+
+import { round } from '../calc/balances'
+import { RawRow } from './candidates'
+
+export interface BankSyncTx {
+  date: string
+  description: string
+  amount: number
+  type?: 'expense' | 'income' | 'transfer'
+  category?: string
+  bank?: string
+}
+
+const KEY = 'ft_pending_bank_sync'
+
+/** True for a payload entry that has the minimum we need to import it. */
+function isValid(t: unknown): t is BankSyncTx {
+  if (!t || typeof t !== 'object') return false
+  const o = t as Record<string, unknown>
+  return typeof o.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.date)
+    && typeof o.amount === 'number' && isFinite(o.amount)
+    && typeof o.description === 'string'
+}
+
+/** Parse the `bank_sync=` payload out of a URL hash string. Returns null if absent/invalid. */
+export function parseBankSyncHash(hash: string): BankSyncTx[] | null {
+  const m = hash.match(/[#&?]bank_sync=([^&]+)/)
+  if (!m) return null
+  try {
+    const decoded = decodeURIComponent(m[1])
+    const arr = JSON.parse(decoded)
+    if (!Array.isArray(arr)) return null
+    const txs = arr.filter(isValid)
+    return txs.length ? txs : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Map extension transactions to signed-cash RawRows for buildCandidates. The extension
+ * gives a positive magnitude plus a `type`; mirror the sign it SHOWS the user — income is
+ * money in (+), everything else is money out (−). On a credit card a payment is tagged
+ * `transfer`; it imports as money-out by this rule, and the user routes it to the funding
+ * account (a routing rule) or flips it in the review step — same as every other import.
+ */
+export function bankSyncToRows(txs: BankSyncTx[]): RawRow[] {
+  return txs.map(t => ({
+    date: t.date,
+    amount: round(t.type === 'income' ? Math.abs(t.amount) : -Math.abs(t.amount)),
+    description: t.description,
+  }))
+}
+
+/**
+ * Read a bank_sync payload from the current URL hash and stash it for after sign-in/routing,
+ * then rewrite the hash to the transactions page. Call ONCE at startup, before React mounts,
+ * so the router's unknown-route redirect can't drop the payload. No-op when none is present.
+ */
+export function captureBankSync(): void {
+  if (typeof window === 'undefined') return
+  const txs = parseBankSyncHash(window.location.hash)
+  if (!txs) return
+  try { sessionStorage.setItem(KEY, JSON.stringify(txs)) } catch { /* ignore */ }
+  // Land on the transactions page; the page consumes the stash and opens the importer.
+  window.location.hash = '#/transactions'
+}
+
+/** Take and clear any stashed bank_sync payload (consumed once by the transactions page). */
+export function consumeBankSync(): BankSyncTx[] | null {
+  if (typeof window === 'undefined') return null
+  let raw: string | null = null
+  try { raw = sessionStorage.getItem(KEY); if (raw) sessionStorage.removeItem(KEY) } catch { /* ignore */ }
+  if (!raw) return null
+  try {
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) && arr.length ? (arr as BankSyncTx[]) : null
+  } catch {
+    return null
+  }
+}

@@ -1,6 +1,7 @@
+import { useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
-import { DataProvider } from './data/DataProvider'
+import { DataProvider, useData } from './data/DataProvider'
 import { Layout } from './components/Layout'
 import { DashboardPage } from './pages/Dashboard'
 import { AccountsPage } from './pages/Accounts'
@@ -38,6 +39,7 @@ function Shell() {
 
   return (
     <DataProvider uid={user.uid}>
+      <BankSyncBridge />
       <HashRouter>
         <Routes>
           <Route element={<Layout />}>
@@ -52,4 +54,27 @@ function Shell() {
       </HashRouter>
     </DataProvider>
   )
+}
+
+/**
+ * ISS-18: bridge for the FinTracker Sync extension's dedup. The extension's content script
+ * on this page mirrors the keys we broadcast into chrome.storage, so its popup can mark which
+ * bank rows are already imported. We re-broadcast whenever the ledger changes and whenever the
+ * extension announces itself (BRIDGE_READY). The app is the source of truth.
+ */
+function BankSyncBridge() {
+  const { transactions } = useData()
+  useEffect(() => {
+    const broadcast = () => {
+      const keys = transactions.map(t => `${t.date}|${t.description ?? ''}|${t.amount}`)
+      window.postMessage({ source: 'fintracker-app', type: 'SYNC_KEYS', keys }, '*')
+    }
+    broadcast()
+    const onMsg = (e: MessageEvent) => {
+      if (e.source === window && e.data?.source === 'fintracker-extension' && e.data?.type === 'BRIDGE_READY') broadcast()
+    }
+    window.addEventListener('message', onMsg)
+    return () => window.removeEventListener('message', onMsg)
+  }, [transactions])
+  return null
 }

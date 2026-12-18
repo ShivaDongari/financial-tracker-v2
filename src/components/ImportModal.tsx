@@ -6,6 +6,7 @@ import {
   ofxToRows, csvToRows, buildCandidates, Candidate, CsvMapping, SignConvention, RoutingRule,
 } from '../import/candidates'
 import { parseStatementText, statementLinesToRows } from '../import/statementText'
+import { bankSyncToRows, BankSyncTx } from '../import/bankSync'
 import { accountsMissingTx } from '../calc/balances'
 import { money, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
@@ -13,21 +14,29 @@ import { field, labelCls, btn, btnGhost } from './Modal'
 import { useData } from '../data/DataProvider'
 import { listCounterparties } from '../lib/counterparties'
 
-type Fmt = 'ofx' | 'csv' | 'paste'
+type Fmt = 'ofx' | 'csv' | 'paste' | 'extension'
 type Source = 'file' | 'paste'
 
-export function ImportModal({ uid, accounts, existing, existingTransfers, onClose }: {
-  uid: string; accounts: Account[]; existing: Set<string>; existingTransfers: Transaction[]; onClose: () => void
+export function ImportModal({ uid, accounts, existing, existingTransfers, seed, onClose }: {
+  uid: string; accounts: Account[]; existing: Set<string>; existingTransfers: Transaction[]
+  seed?: BankSyncTx[] | null; onClose: () => void
 }) {
+  // ISS-18: when launched from the FinTracker Sync extension, the rows are pre-supplied.
+  const fromExtension = !!seed?.length
   const { transactions } = useData()
   const counterpartyOptions = useMemo(() => listCounterparties(transactions).map(s => s.name), [transactions])
   const [source, setSource] = useState<Source>('file')
   const [fileName, setFileName] = useState('')
-  const [text, setText] = useState<string | null>(null)
-  const [format, setFormat] = useState<Fmt | null>(null)
+  const [text, setText] = useState<string | null>(fromExtension ? '(extension)' : null)
+  const [format, setFormat] = useState<Fmt | null>(fromExtension ? 'extension' : null)
+  const bankName = seed?.find(t => t.bank)?.bank ?? ''
   const [csvRows, setCsvRows] = useState<string[][]>([])
   const [hasHeader, setHasHeader] = useState(true)
-  const [accountId, setAccountId] = useState('')
+  const [accountId, setAccountId] = useState(() => {
+    if (!bankName) return ''
+    const b = bankName.toLowerCase()
+    return accounts.find(a => !a.archived && a.name.toLowerCase().includes(b))?.id ?? ''
+  })
   const [convention, setConvention] = useState<SignConvention>('out-negative')
   const [mapping, setMapping] = useState<CsvMapping>({ dateCol: 0, descCol: 1, mode: 'single', amountCol: 2 })
   const [overrides, setOverrides] = useState<Record<string, boolean>>({})
@@ -123,11 +132,12 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
   )
 
   const rawRows = useMemo(() => {
+    if (format === 'extension' && seed) return bankSyncToRows(seed)
     if (format === 'ofx' && text) return ofxToRows(parseOfx(text), convention)
     if (format === 'csv') return csvToRows(csvRows, mapping, convention, hasHeader)
     if (format === 'paste' && pasteParse) return statementLinesToRows(pasteParse.rows, convention)
     return []
-  }, [format, text, csvRows, mapping, convention, hasHeader, pasteParse])
+  }, [format, text, csvRows, mapping, convention, hasHeader, pasteParse, seed])
 
   const candidates: Candidate[] = useMemo(() => {
     if (!account) return []
@@ -205,14 +215,20 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelCls}>Where the transactions come from</label>
-                <div className="inline-flex rounded-lg border border-track p-0.5 text-sm">
-                  {(['file', 'paste'] as Source[]).map(s => (
-                    <button key={s} type="button" onClick={() => switchSource(s)}
-                      className={`rounded-md px-3 py-1.5 font-medium transition ${source === s ? 'bg-accent text-white' : 'text-muted hover:text-ink'}`}>
-                      {s === 'file' ? 'Upload file' : 'Paste text'}
-                    </button>
-                  ))}
-                </div>
+                {fromExtension ? (
+                  <div className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-ink">
+                    <span className="font-medium text-accent">⚡ FinTracker Sync</span> · {seed!.length} transaction{seed!.length === 1 ? '' : 's'}{bankName ? ` from ${bankName}` : ''}
+                  </div>
+                ) : (
+                  <div className="inline-flex rounded-lg border border-track p-0.5 text-sm">
+                    {(['file', 'paste'] as Source[]).map(s => (
+                      <button key={s} type="button" onClick={() => switchSource(s)}
+                        className={`rounded-md px-3 py-1.5 font-medium transition ${source === s ? 'bg-accent text-white' : 'text-muted hover:text-ink'}`}>
+                        {s === 'file' ? 'Upload file' : 'Paste text'}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div>
                 <label className={labelCls}>Import into account</label>
@@ -223,7 +239,7 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
               </div>
             </div>
 
-            {source === 'file' ? (
+            {!fromExtension && (source === 'file' ? (
               <div>
                 <label className={labelCls}>Statement file (CSV / OFX / QFX)</label>
                 <input type="file" accept=".csv,.ofx,.qfx,.txt" onChange={onFile}
@@ -252,10 +268,10 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, onClos
                   </p>
                 )}
               </div>
-            )}
+            ))}
 
-            {/* mapping / options */}
-            {text && (
+            {/* mapping / options — not shown for extension rows (sign is already set) */}
+            {text && !fromExtension && (
               <div className="rounded-xl border border-track p-3">
                 <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
                   <label className="flex items-center gap-2 text-muted">
