@@ -67,8 +67,11 @@ export function AccountDetailModal({ account, transactions, onClose }: {
   account: Account; transactions: Transaction[]; onClose: () => void
 }) {
   const L = useMemo(() => accountLedger(account, transactions), [account, transactions])
+  // Only name real people here — the untagged '(unspecified)' bucket isn't a counterparty
+  // (e.g. an institutional loan's paydowns), and the full ledger below lists every leg anyway.
   const perPerson = useMemo(
-    () => (hasPeopleBreakdown(account.type) ? balanceByCounterparty(account, transactions) : []),
+    () => (hasPeopleBreakdown(account.type) ? balanceByCounterparty(account, transactions) : [])
+      .filter(p => p.counterparty !== '(unspecified)'),
     [account, transactions])
   const debt = isDebt(account.type)
   return (
