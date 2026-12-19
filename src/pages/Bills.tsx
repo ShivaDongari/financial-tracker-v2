@@ -7,12 +7,14 @@ import { removeRecurring } from '../data/repo'
 import { money, shortDate, todayISO } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { BillForm } from '../components/BillForm'
+import { BillDetailModal } from '../components/BillDetailModal'
 
 export function BillsPage() {
   const { uid, accounts, transactions, recurring, accountsById } = useData()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<RecurringBill | null>(null)
   const [suggesting, setSuggesting] = useState<Partial<RecurringBill> | null>(null)
+  const [detail, setDetail] = useState<RecurringBill | null>(null)
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const today = todayISO()
 
@@ -76,11 +78,13 @@ export function BillsPage() {
             const m = categoryMeta(b.category)
             return (
               <div key={b.id} className="flex items-center gap-3 px-4 py-3">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white" style={{ background: m.color }}>{m.icon}</span>
-                <div className="min-w-0">
-                  <div className="font-medium text-ink">{b.name} {b.active === false && <span className="text-xs text-faint">(paused)</span>}</div>
-                  <div className="text-xs text-faint">matches "{b.matchText}" · {accountsById[b.accountId]?.name ?? '—'} · due day {b.dayOfMonth}</div>
-                </div>
+                <button type="button" onClick={() => setDetail(b)} className="flex min-w-0 items-center gap-3 text-left" title="See this bill's history">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white" style={{ background: m.color }}>{m.icon}</span>
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink hover:text-accent">{b.name} {b.active === false && <span className="text-xs text-faint">(paused)</span>}</div>
+                    <div className="text-xs text-faint">matches "{b.matchText}" · {accountsById[b.accountId]?.name ?? '—'} · due day {b.dayOfMonth}</div>
+                  </div>
+                </button>
                 <div className="ml-auto flex items-center gap-4">
                   <div className="text-right">
                     <div className="font-semibold tabular-nums text-ink">{money(b.amount)}</div>
@@ -105,6 +109,7 @@ export function BillsPage() {
       {adding && <BillForm uid={uid} accounts={accounts} transactions={transactions} onClose={() => setAdding(false)} />}
       {editing && <BillForm uid={uid} accounts={accounts} transactions={transactions} existing={editing} onClose={() => setEditing(null)} />}
       {suggesting && <BillForm uid={uid} accounts={accounts} transactions={transactions} prefill={suggesting} onClose={() => setSuggesting(null)} />}
+      {detail && <BillDetailModal bill={detail} transactions={transactions} accountName={accountsById[detail.accountId]?.name ?? '—'} onClose={() => setDetail(null)} />}
     </div>
   )
 }
