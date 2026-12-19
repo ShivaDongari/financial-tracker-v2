@@ -19,10 +19,20 @@ export function BillForm({ uid, accounts, transactions, existing, prefill, onClo
   const [active, setActive] = useState(seed.active !== false)
 
   const active_ = accounts.filter(a => !a.archived)
-  const recentExpenses = useMemo(
+  const [prefillSearch, setPrefillSearch] = useState('')
+  const allExpenses = useMemo(
     () => transactions.filter(t => t.kind === 'expense')
-      .sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 25),
+      .sort((a, b) => (a.date < b.date ? 1 : -1)),
     [transactions])
+  // The old 25-row cap hid older subscriptions (gym, Anthropic, Xfinity), so you couldn't
+  // find them to prefill. Search the whole ledger; show the first 50 of whatever matches.
+  const filteredExpenses = useMemo(() => {
+    const q = prefillSearch.trim().toLowerCase()
+    const list = q
+      ? allExpenses.filter(t => (t.description || t.category || '').toLowerCase().includes(q))
+      : allExpenses
+    return list.slice(0, 50)
+  }, [allExpenses, prefillSearch])
 
   const prefillFrom = (tx: Transaction) => {
     if (tx.description) { setName(tx.description); setMatchText(tx.description) }
@@ -54,18 +64,29 @@ export function BillForm({ uid, accounts, transactions, existing, prefill, onClo
   return (
     <Modal title={existing ? 'Edit bill' : 'Add recurring bill'} onClose={onClose}>
       <div className="space-y-3">
-        {!existing && recentExpenses.length > 0 && (
+        {!existing && allExpenses.length > 0 && (
           <div>
-            <label className={labelCls}>Prefill from a recent transaction (optional)</label>
-            <select className={field} defaultValue="" onChange={e => {
-              const tx = recentExpenses.find(t => t.id === e.target.value)
+            <label className={labelCls}>Prefill from a transaction (optional)</label>
+            <input
+              className={field}
+              value={prefillSearch}
+              onChange={e => setPrefillSearch(e.target.value)}
+              placeholder="Search all transactions…"
+            />
+            <select className={`${field} mt-1`} value="" onChange={e => {
+              const tx = allExpenses.find(t => t.id === e.target.value)
               if (tx) prefillFrom(tx)
             }}>
               <option value="">— pick a transaction —</option>
-              {recentExpenses.map(t => (
+              {filteredExpenses.map(t => (
                 <option key={t.id} value={t.id}>{(t.description || t.category || 'expense')} · {money(t.amount)} · {t.date}</option>
               ))}
             </select>
+            <p className="mt-1 text-xs text-faint">
+              {prefillSearch.trim()
+                ? `${filteredExpenses.length}${filteredExpenses.length === 50 ? '+' : ''} match${filteredExpenses.length === 1 ? '' : 'es'}`
+                : allExpenses.length > 50 ? 'Showing 50 most recent — type to search the rest.' : ''}
+            </p>
           </div>
         )}
 
