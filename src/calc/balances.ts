@@ -68,8 +68,8 @@ export function accountsMissingTx(
 
 /**
  * ISS-6: split ONE account's balance by counterparty (who you owe / who owes you), derived
- * from each transaction's `counterparty` field. For a Borrowed (loan) or Lent (receivable)
- * account this is the per-person breakdown. Transactions with no counterparty bucket under
+ * from each transaction's `counterparty` field. For a Borrowed (loan), Lent (receivable) or
+ * Settle-up (settlement) account this is the per-person breakdown. Transactions with no counterparty bucket under
  * '(unspecified)'. Only legs dated ≥ openingDate count (same rule as balance()); the account's
  * openingBalance is NOT attributed to anyone, so for an account opened at 0 (Borrowed/Lent)
  * the parts sum to the balance. Returns non-zero nets, largest magnitude first.

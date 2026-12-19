@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Account, AccountType } from '../types'
-import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABEL, isCard, isDebt } from '../lib/accounts'
+import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABEL, isCard, isDebt, isSettlement } from '../lib/accounts'
 import { putAccount, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
@@ -58,7 +58,7 @@ export function AccountForm({ uid, existing, onClose }: { uid: string; existing?
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className={labelCls}>Opening balance {isDebt(type) ? '(amount owed)' : ''}</label>
+            <label className={labelCls}>Opening balance {isDebt(type) ? '(amount owed)' : isSettlement(type) ? '(+ in your favor / − you owe)' : ''}</label>
             <input className={field} type="number" value={openingBalance} onChange={e => setOpeningBalance(e.target.value)} />
           </div>
           <div>

@@ -5,6 +5,13 @@ export type AccountType =
   | 'checking' | 'savings' | 'cash' | 'investment' // assets
   | 'credit_card' | 'loan'                          // debts
   | 'receivable'                                    // money people owe YOU (IOUs) — an asset
+  | 'settlement'                                    // ISS-6: a neutral shared/settle-up pool with a
+  //                                                   person (roommate). NOT a loan: the balance
+  //                                                   nets both ways — positive = in your favor
+  //                                                   (they owe you to settle), negative = you owe
+  //                                                   them. Money in/out is a transfer, so it never
+  //                                                   touches income/expense. Asset-side in net
+  //                                                   worth (a negative balance correctly subtracts).
 
 export interface Account {
   id: string
