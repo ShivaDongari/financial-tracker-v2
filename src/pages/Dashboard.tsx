@@ -6,6 +6,7 @@ import { Account, Transaction } from '../types'
 import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory, spendingBySubcategory, incomeSplit } from '../calc/balances'
 import { cardSummary, utilizationBand, CardSummary } from '../calc/cards'
 import { upcomingDues, DueItem } from '../calc/dues'
+import { findAttention, Finding, Severity } from '../calc/attention'
 import { categoryMeta } from '../lib/categories'
 import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
 import {
@@ -20,6 +21,7 @@ export function DashboardPage() {
   const [month, setMonth] = useState(() => monthOf(todayISO()))
   const [adding, setAdding] = useState(false)
   const [payCard, setPayCard] = useState<Account | null>(null)
+  const [editing, setEditing] = useState<Transaction | null>(null)
 
   const cards = useMemo(() => {
     const today = todayISO()
@@ -35,6 +37,10 @@ export function DashboardPage() {
   const active = useMemo(() => accounts.filter(a => !a.archived), [accounts])
   const isCurrentMonth = month === monthOf(todayISO())
 
+  // ISS-21: advisory findings that quietly break the derived picture (pure, in calc/attention).
+  const attention = useMemo(() => findAttention(accounts, transactions), [accounts, transactions])
+  const openFix = (txId: string) => { const t = transactions.find(x => x.id === txId); if (t) setEditing(t) }
+
   const d = useMemo(() => {
     const inMonth = (t: Transaction) => monthOf(t.date) === month
     const monthTxs = transactions.filter(inMonth)
@@ -49,6 +55,7 @@ export function DashboardPage() {
 
     const cf = cashFlow(monthTxs)
     const prevCf = cashFlow(prevTxs)
+    const monthUncat = monthTxs.filter(t => t.kind === 'expense' && !t.category?.trim()).length
     const split = incomeSplit(monthTxs)       // ISS-7: earned vs unearned
     const prevSplit = incomeSplit(prevTxs)
 
@@ -83,7 +90,7 @@ export function DashboardPage() {
       return balance(b, transactions) - balance(a, transactions)
     })
 
-    return { headlineNw, nwDelta, cf, prevCf, split, prevSplit, cats, catTotal, subcats, months, trend, flow, recent, ranked }
+    return { headlineNw, nwDelta, cf, prevCf, monthUncat, split, prevSplit, cats, catTotal, subcats, months, trend, flow, recent, ranked }
   }, [accounts, active, transactions, month, isCurrentMonth])
 
   if (accounts.length === 0) {
@@ -116,13 +123,17 @@ export function DashboardPage() {
         </div>
       </div>
 
+      {/* ISS-21: needs attention */}
+      {attention.length > 0 && <NeedsAttention findings={attention} onFix={openFix} />}
+
       {/* row 1 */}
       <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr_1.1fr_1fr]">
         <div className="flex flex-col gap-4">
           <StatCard label="Net worth" value={money(d.headlineNw)}
             badge={<Delta n={d.nwDelta} />} />
           <StatCard label={`Spent in ${monthShort(month)}`} value={money(d.cf.expense)}
-            badge={<Delta n={d.cf.expense - d.prevCf.expense} invert />} />
+            badge={<Delta n={d.cf.expense - d.prevCf.expense} invert />}
+            note={d.monthUncat > 0 ? `${d.monthUncat} uncategorized` : undefined} />
         </div>
 
         <Card>
@@ -178,6 +189,7 @@ export function DashboardPage() {
       </div>
 
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
+      {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
       {payCard && (
         <TransactionForm uid={uid} accounts={accounts} onClose={() => setPayCard(null)}
           prefill={{
@@ -275,12 +287,45 @@ function CardHead({ title, aside }: { title: string; aside?: ReactNode }) {
   )
 }
 
-function StatCard({ label, value, badge }: { label: string; value: string; badge?: ReactNode }) {
+function StatCard({ label, value, badge, note }: { label: string; value: string; badge?: ReactNode; note?: ReactNode }) {
   return (
     <div className="card p-[18px]">
       <div className="text-[12px] font-semibold text-faint">{label}</div>
       <div className="my-1.5 text-[26px] font-bold tracking-tight text-ink">{value}</div>
       {badge}
+      {note && <div className="mt-1 text-[11px] font-medium" style={{ color: '#d78a3a' }}>⚑ {note}</div>}
+    </div>
+  )
+}
+
+const SEV_DOT: Record<Severity, string> = { high: 'var(--neg)', med: '#d78a3a', low: 'var(--faint)' }
+
+function NeedsAttention({ findings, onFix }: { findings: Finding[]; onFix: (txId: string) => void }) {
+  const shown = findings.slice(0, 6)
+  const highCount = findings.filter(f => f.severity === 'high').length
+  return (
+    <div className="card p-[18px]">
+      <CardHead
+        title={`Needs attention · ${findings.length}`}
+        aside={highCount > 0 ? <span className="font-semibold text-neg">{highCount} urgent</span> : undefined} />
+      <div className="divide-y divide-track">
+        {shown.map(f => (
+          <button key={f.id} type="button" onClick={() => f.txId && onFix(f.txId)}
+            className="flex w-full items-start gap-3 py-2.5 text-left hover:opacity-90">
+            <span className="mt-[6px] h-2 w-2 shrink-0 rounded-full" style={{ background: SEV_DOT[f.severity] }} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-ink">{f.title}</span>
+              <span className="block text-[12px] leading-snug text-faint">{f.detail}</span>
+            </span>
+            {f.txId && <span className="mt-0.5 shrink-0 text-[12px] font-semibold text-accent">Fix →</span>}
+          </button>
+        ))}
+      </div>
+      {findings.length > shown.length && (
+        <div className="mt-2.5 border-t border-track pt-2.5 text-[12px] text-faint">
+          + {findings.length - shown.length} more — <Link to="/transactions" className="font-medium text-accent hover:underline">review all</Link>
+        </div>
+      )}
     </div>
   )
 }
