@@ -5,6 +5,7 @@ import { Account, Transaction } from '../types'
 import { round } from '../calc/balances'
 import { OfxTxn, parseAmount, parseDate, hashId } from './parse'
 import { guessCategory } from './categoryGuess'
+import { canonicalCounterparty } from '../lib/counterparties'
 
 /** Which sign in the file means money LEFT the account. */
 export type SignConvention = 'out-negative' | 'out-positive'
@@ -163,6 +164,8 @@ export interface BuildOpts {
   existingTransfers?: Transaction[]
   /** Counterparty routing rules; a matching row becomes a transfer to the rule's account (ISS-12). */
   routingRules?: RoutingRule[]
+  /** ISS-24: existing counterparty names, so a routed counterparty snaps to an existing spelling. */
+  existingCounterparties?: string[]
 }
 
 /**
@@ -209,7 +212,7 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
         description: r.description || 'Transfer',
         fromAccountId: leftAccount ? opts.account.id : rule.targetAccountId,
         toAccountId: leftAccount ? rule.targetAccountId : opts.account.id,
-        counterparty: rule.counterparty?.trim() || undefined,
+        counterparty: canonicalCounterparty(rule.counterparty ?? '', opts.existingCounterparties ?? []) || undefined,
       }
     } else if (selfTransfer && counterpartId && counterpartId !== opts.account.id) {
       // Convert to a real transfer between the user's own accounts.

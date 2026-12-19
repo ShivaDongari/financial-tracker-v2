@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Transaction } from '../../types'
-import { listCounterparties, renameCounterpartyTxs } from '../counterparties'
+import { listCounterparties, renameCounterpartyTxs, counterpartyKey, canonicalCounterparty } from '../counterparties'
 
 const tx = (id: string, counterparty?: string): Transaction =>
   ({ id, kind: 'expense', amount: 1, date: '2026-12-01', counterparty } as Transaction)
@@ -47,5 +47,24 @@ describe('renameCounterpartyTxs', () => {
     expect(renameCounterpartyTxs(txs, 'Alex', 'Alex')).toEqual([])
     expect(renameCounterpartyTxs(txs, 'Alex', '  ')).toEqual([])
     expect(renameCounterpartyTxs(txs, '', 'Bob')).toEqual([])
+  })
+})
+
+describe('ISS-24 — canonicalCounterparty (prevent case/space-only duplicates at entry)', () => {
+  const existing = ['Acme Corp', 'Jordan Lee', 'Max Rivera']
+
+  it('snaps a case/whitespace variant to the existing spelling', () => {
+    expect(canonicalCounterparty('acme corp', existing)).toBe('Acme Corp')
+    expect(canonicalCounterparty('  ACME   corp ', existing)).toBe('Acme Corp')
+    expect(canonicalCounterparty('JORDAN LEE', existing)).toBe('Jordan Lee')
+  })
+
+  it('returns the trimmed input when nothing matches (a genuinely new person)', () => {
+    expect(canonicalCounterparty('  Riley Quinn ', existing)).toBe('Riley Quinn')
+    expect(canonicalCounterparty('', existing)).toBe('')
+  })
+
+  it('counterpartyKey normalizes case and whitespace', () => {
+    expect(counterpartyKey(' Acme   Corp ')).toBe('acme corp')
   })
 })

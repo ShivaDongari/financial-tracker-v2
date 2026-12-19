@@ -4,6 +4,24 @@ import { Transaction } from '../types'
 
 export interface CounterpartyStat { name: string; count: number }
 
+/** Normalized key for matching counterparty names (case- and whitespace-insensitive). */
+export function counterpartyKey(name: string): string {
+  return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/**
+ * ISS-24: snap a counterparty to an EXISTING one that matches case/whitespace-insensitively, so a
+ * variant ("acme corp", "ACME  Corp") is stored as the existing spelling ("Acme Corp") instead of
+ * creating a duplicate person. Prevents the split at entry (the merge tool is the backstop).
+ * Returns the trimmed input unchanged when nothing matches.
+ */
+export function canonicalCounterparty(name: string, existing: string[]): string {
+  const trimmed = (name ?? '').trim()
+  if (!trimmed) return trimmed
+  const key = counterpartyKey(trimmed)
+  return existing.find(e => counterpartyKey(e) === key) ?? trimmed
+}
+
 /**
  * Distinct counterparties across all transactions, with how many transactions use each.
  * Blank/whitespace counterparties are ignored. Sorted by count desc, then name A→Z.

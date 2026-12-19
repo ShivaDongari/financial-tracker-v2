@@ -61,6 +61,25 @@ export function categoryKind(name?: string): 'spending' | 'income' {
   return BY_NAME.get(name.toLowerCase())?.kind ?? CUSTOM.get(name.toLowerCase())?.kind ?? 'spending'
 }
 
+/** Normalized key for matching category names (case- and whitespace-insensitive). */
+export function categoryKey(name: string): string {
+  return (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+/**
+ * ISS-24: snap a category to an EXISTING one (preset, user-defined, or a name the caller passes
+ * in `extra` — e.g. categories already in use) matching case/whitespace-insensitively, so
+ * "food & dining" is stored as "Food & dining" and near-duplicate buckets aren't created at entry.
+ * Returns the trimmed input unchanged when nothing matches.
+ */
+export function canonicalCategoryName(name: string, extra: string[] = []): string {
+  const trimmed = (name ?? '').trim()
+  if (!trimmed) return trimmed
+  const key = categoryKey(trimmed)
+  const pool = [...CATEGORY_NAMES, ...[...CUSTOM.values()].map(c => c.name), ...extra]
+  return pool.find(n => categoryKey(n) === key) ?? trimmed
+}
+
 /** Preset + user-defined categories of a kind, deduped by name — the always-available chips. */
 export function definedCategories(kind: 'spending' | 'income'): Category[] {
   const out: Category[] = CATEGORIES.filter(c => c.kind === kind)

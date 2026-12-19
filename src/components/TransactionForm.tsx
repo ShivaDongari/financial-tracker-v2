@@ -4,9 +4,9 @@ import { putTransaction, putAccount, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
 import { accountsMissingTx } from '../calc/balances'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
-import { categoryMeta, definedCategories } from '../lib/categories'
+import { categoryMeta, definedCategories, canonicalCategoryName } from '../lib/categories'
 import { useData } from '../data/DataProvider'
-import { listCounterparties } from '../lib/counterparties'
+import { listCounterparties, canonicalCounterparty } from '../lib/counterparties'
 import { customCategoriesInUse } from '../lib/categoryAdmin'
 
 export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
@@ -62,12 +62,16 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
     : !!accountId)
 
   const buildTx = (): Transaction => {
+    // ISS-24: snap counterparty/category to an existing spelling (case/space-insensitive) so a
+    // case-only variant can't create a duplicate of a name already on file.
+    const cp = canonicalCounterparty(counterparty, counterpartyOptions)
+    const cat = canonicalCategoryName(category, customCats)
     const base = {
       id: existing?.id ?? newId(),
       date, kind, description: description.trim(),
       amount: Number(amount),
       pending: pending || undefined,
-      counterparty: counterparty.trim() || undefined,
+      counterparty: cp || undefined,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
       externalId: existing?.externalId,
       importBatchId: existing?.importBatchId,
@@ -75,8 +79,8 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
     if (kind === 'transfer') return { ...base, fromAccountId, toAccountId }
     const single = {
       ...base, accountId,
-      category: category.trim() || undefined,
-      subcategory: (category.trim() && subcategory.trim()) || undefined,
+      category: cat || undefined,
+      subcategory: (cat && subcategory.trim()) || undefined,
     }
     return kind === 'income' ? { ...single, incomeType } : single
   }
