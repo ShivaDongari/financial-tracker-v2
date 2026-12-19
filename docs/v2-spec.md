@@ -1,14 +1,14 @@
 # FinTracker v2 — Specification
 
 > Rebuilt spec (the Phase 0 doc was lost; this reconstructs it from the code, tests,
-> and decisions made with Shiva, and records the Phase 3 decisions). Last updated 2026-12-14.
+> and decisions made with the project owner, and records the Phase 3 decisions). Last updated 2026-12-14.
 
 ## 1. Objective & priorities
 
 Give **one honest, trustworthy picture** of money across scattered accounts, and show **where
 money goes**, with near-zero manual bookkeeping. Accuracy and low-effort ingestion beat features.
 
-Priority order (Shiva's words):
+Priority order (the owner's words):
 1. One honest picture + where money goes (aggregation + spending-by-category)
 2. Credit-card management (what's owed, utilization, payments not double-counted)
 3. Budgeting — only once the picture is trustworthy

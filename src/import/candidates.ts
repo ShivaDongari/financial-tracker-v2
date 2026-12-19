@@ -43,15 +43,15 @@ function tokenize(s: string): string[] {
 }
 
 /**
- * A description that names the account holder (e.g. "SHIVA DONGARI") is money moving
+ * A description that names the account holder (e.g. "JAMIE RIVERA") is money moving
  * between the user's OWN accounts — a self-transfer, NOT income/expense. The bank only
  * knows the sign, so without this the importer would mis-tag it.
  *
  * Token-based match (ISS-1b): a name matches when ALL of its word tokens appear as whole
- * words in the description, in any order. This makes "SHIVA DONGARI" match BMO's
- * "SHIVA KUMAR DONGARI" (extra middle name) AND Chase's "SHIVA DONGARI" alike — a plain
+ * words in the description, in any order. This makes "JAMIE RIVERA" match BMO's
+ * "JAMIE PAUL RIVERA" (extra middle name) AND Chase's "JAMIE RIVERA" alike — a plain
  * contiguous-substring match misses the former. Whole-word tokens also avoid matching a
- * longer unrelated word (e.g. "SHIVA" won't match "SHIVANI"). Case-insensitive; blank
+ * longer unrelated word (e.g. "JAMIE" won't match "JAMIESON"). Case-insensitive; blank
  * names, and names with no tokens, never match.
  */
 export function matchesSelfName(description: string, names: string[]): boolean {
@@ -102,7 +102,7 @@ export function matchesExistingTransfer(
  * A row whose description matches `pattern` becomes a transfer between the imported account
  * and `targetAccountId` (direction from the cash sign), with `counterparty` recorded.
  * Generalizes self-transfer detection (ISS-1) beyond the account holder's own name — e.g.
- * "SRAVAN JAGGALA" → Sravan, "GRAVITYNET" → Borrowed.
+ * "MORGAN ELLIS" → Morgan, "ACME CORP" → Borrowed.
  */
 export interface RoutingRule {
   id: string
