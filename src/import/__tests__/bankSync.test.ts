@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { parseBankSyncHash, bankSyncToRows, BankSyncTx } from '../bankSync'
 import { buildCandidates } from '../candidates'
+import { mapBankCategory } from '../categoryGuess'
 import { Account } from '../../types'
 
 const acct: Account = { id: 'zolve', name: 'Zolve', type: 'credit_card', openingBalance: 0, openingDate: '2024-01-01' }
@@ -74,5 +75,53 @@ describe('bankSyncToRows → buildCandidates (end to end)', () => {
     })
     // money IN to the card → from = funding account (Chase), to = card (Zolve)
     expect(cands[1].tx).toMatchObject({ kind: 'transfer', amount: 200, fromAccountId: 'chase', toAccountId: 'zolve' })
+  })
+})
+
+describe('mapBankCategory — bank taxonomy → FinTracker category', () => {
+  it('maps the common labels, case/spacing/"and"-insensitive', () => {
+    expect(mapBankCategory('Gas')).toBe('Transport')
+    expect(mapBankCategory('Automotive')).toBe('Transport')
+    expect(mapBankCategory('Food & drink')).toBe('Food & dining')
+    expect(mapBankCategory('food and drink')).toBe('Food & dining')
+    expect(mapBankCategory('Fees & adjustments')).toBe('Fees & charges')
+    expect(mapBankCategory('  GROCERIES ')).toBe('Groceries')
+    expect(mapBankCategory('Bills & utilities')).toBe('Utilities')
+  })
+
+  it('returns undefined for an unknown label or nothing', () => {
+    expect(mapBankCategory('Crypto')).toBeUndefined()
+    expect(mapBankCategory('')).toBeUndefined()
+    expect(mapBankCategory(undefined)).toBeUndefined()
+  })
+})
+
+describe('bank category flows through import (the two-Walmart case)', () => {
+  // Same merchant token "Walmart", different bank categories — the guesser alone would
+  // call both Shopping; the bank's column keeps them apart.
+  const walmarts: BankSyncTx[] = [
+    { date: '2026-12-13', description: 'Walmart', amount: 83.20, type: 'expense', bankCategory: 'Groceries' },
+    { date: '2026-12-13', description: 'Walmart Fuel', amount: 49.79, type: 'expense', bankCategory: 'Gas' },
+  ]
+
+  it('bankSyncToRows maps the bank category onto the row', () => {
+    const rows = bankSyncToRows(walmarts)
+    expect(rows[0].category).toBe('Groceries')
+    expect(rows[1].category).toBe('Transport')
+  })
+
+  it('buildCandidates honors the bank category over the merchant guess', () => {
+    const rows = bankSyncToRows(walmarts)
+    let n = 0
+    const cands = buildCandidates(rows, { account: acct, batchId: 'b1', existing: new Set(), newId: () => `id${++n}` })
+    expect(cands[0].tx.category).toBe('Groceries')
+    expect(cands[1].tx.category).toBe('Transport') // NOT Shopping — the bank said Gas
+  })
+
+  it('falls back to keyword guessing when no bank category is present', () => {
+    const rows = bankSyncToRows([{ date: '2026-12-13', description: 'Walmart', amount: 10, type: 'expense' }])
+    let n = 0
+    const cands = buildCandidates(rows, { account: acct, batchId: 'b1', existing: new Set(), newId: () => `id${++n}` })
+    expect(cands[0].tx.category).toBe('Shopping') // the old behavior, unchanged
   })
 })

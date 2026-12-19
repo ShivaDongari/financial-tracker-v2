@@ -9,8 +9,10 @@ import { guessCategory } from './categoryGuess'
 /** Which sign in the file means money LEFT the account. */
 export type SignConvention = 'out-negative' | 'out-positive'
 
-/** A row normalized so `amount` is SIGNED CASH: negative = money left the account. */
-export interface RawRow { date: string; amount: number; description: string; externalId?: string }
+/** A row normalized so `amount` is SIGNED CASH: negative = money left the account.
+ *  `category` is a FinTracker category the SOURCE already provided (e.g. mapped from a bank's
+ *  own category column); when present it's trusted over keyword guessing. */
+export interface RawRow { date: string; amount: number; description: string; externalId?: string; category?: string }
 
 export interface CsvMapping {
   dateCol: number
@@ -220,12 +222,15 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
       }
     } else {
       const kind: 'expense' | 'income' = r.amount < 0 ? 'expense' : 'income'
+      // Honor a category the source already provided (e.g. the bank's own column, mapped);
+      // otherwise fall back to keyword guessing, and only for expenses.
+      const category = r.category ?? (kind === 'expense' ? guessCategory(r.description) : undefined)
       tx = {
         ...base,
         kind,
         description: r.description || (kind === 'expense' ? 'Expense' : 'Income'),
         accountId: opts.account.id,
-        category: kind === 'expense' ? guessCategory(r.description) : undefined,
+        category,
       }
     }
     out.push({ tx, duplicate, include: !duplicate && !counterpart, selfTransfer, counterpart, routed: !!rule })

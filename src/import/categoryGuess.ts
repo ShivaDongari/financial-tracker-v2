@@ -21,3 +21,51 @@ export function guessCategory(description: string): string | undefined {
   for (const [re, cat] of RULES) if (re.test(description)) return cat
   return undefined
 }
+
+/**
+ * Map a bank-provided category label (the bank's OWN taxonomy, e.g. Chase's "Gas",
+ * "Food & drink", "Fees & adjustments") to a FinTracker category. The bank already
+ * classified the charge — far more reliable than guessing from the merchant name (it's
+ * how a "Walmart Fuel" row is Gas while a "Walmart" row is Groceries). Normalizes case,
+ * spacing and "and"/"&"; returns undefined for an unknown label so the caller falls back
+ * to keyword guessing. First-party labels only — no personal data involved.
+ */
+const BANK_CATEGORY_MAP: Record<string, string> = {
+  'automotive': 'Transport',
+  'gas': 'Transport',
+  'gasoline': 'Transport',
+  'fuel': 'Transport',
+  'auto & transport': 'Transport',
+  'travel': 'Travel',
+  'food & drink': 'Food & dining',
+  'food & dining': 'Food & dining',
+  'dining': 'Food & dining',
+  'restaurants': 'Food & dining',
+  'groceries': 'Groceries',
+  'supermarkets': 'Groceries',
+  'shopping': 'Shopping',
+  'merchandise': 'Shopping',
+  'bills & utilities': 'Utilities',
+  'utilities': 'Utilities',
+  'fees & adjustments': 'Fees & charges',
+  'fees & charges': 'Fees & charges',
+  'health & wellness': 'Health',
+  'entertainment': 'Entertainment',
+  'education': 'Education',
+  'home': 'Housing',
+  'housing': 'Housing',
+  'personal': 'Other',
+  'professional services': 'Other',
+  'gifts & donations': 'Other',
+  'miscellaneous': 'Other',
+}
+
+/** Normalize a bank label: lowercase, collapse spaces, unify "and" → "&". */
+function normBankCategory(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, ' ').replace(/\band\b/g, '&').replace(/\s*&\s*/g, ' & ')
+}
+
+export function mapBankCategory(raw?: string): string | undefined {
+  if (!raw) return undefined
+  return BANK_CATEGORY_MAP[normBankCategory(raw)]
+}

@@ -10,6 +10,7 @@
 
 import { round } from '../calc/balances'
 import { RawRow } from './candidates'
+import { mapBankCategory } from './categoryGuess'
 
 export interface BankSyncTx {
   date: string
@@ -17,6 +18,10 @@ export interface BankSyncTx {
   amount: number
   type?: 'expense' | 'income' | 'transfer'
   category?: string
+  /** The bank's OWN category label for this row (its taxonomy, e.g. "Gas", "Groceries"),
+   *  scraped from the portal when shown. Mapped to a FinTracker category on import, and
+   *  trusted over keyword guessing. */
+  bankCategory?: string
   bank?: string
 }
 
@@ -62,6 +67,9 @@ export function bankSyncToRows(txs: BankSyncTx[]): RawRow[] {
       date: t.date,
       amount: round(moneyIn ? Math.abs(t.amount) : -Math.abs(t.amount)),
       description: t.description,
+      // Carry the bank's own category (mapped) so an imported row keeps the bank's label
+      // instead of being re-guessed from the merchant name. Undefined when unknown/absent.
+      category: mapBankCategory(t.bankCategory),
     }
   })
 }
