@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Account, RecurringBill, Transaction, TxKind } from '../../types'
-import { matchesBill, billStatus, upcomingDues, clampDayISO, addDaysISO } from '../dues'
+import { matchesBill, matchesBillRule, billStatus, billHistory, upcomingDues, clampDayISO, addDaysISO } from '../dues'
 
 let seq = 0
 const tx = (kind: TxKind, amount: number, over: Partial<Transaction> = {}): Transaction => ({
@@ -78,5 +78,58 @@ describe('upcomingDues', () => {
     const paused = bill({ id: 'p', matchText: 'GYM', accountId: 'chk', active: false, dayOfMonth: 5 })
     const items = upcomingDues([paused], [card], [], '2026-12-05')
     expect(items).toEqual([]) // paused bill skipped; card owes 0
+  })
+})
+
+describe('matchesBillRule', () => {
+  const b = bill({ accountId: 'chk', matchText: 'NETFLIX' })
+  it('matches on keyword + account regardless of month', () => {
+    expect(matchesBillRule(b, tx('expense', 15.99, { accountId: 'chk', description: 'NETFLIX.COM', date: '2026-03-13' }))).toBe(true)
+    expect(matchesBillRule(b, tx('expense', 15.99, { accountId: 'chk', description: 'NETFLIX.COM', date: '2026-11-13' }))).toBe(true)
+  })
+})
+
+describe('billHistory', () => {
+  const b = bill({ id: 'nf', matchText: 'NETFLIX', accountId: 'chk', amount: 15.99, dayOfMonth: 13 })
+  const t = (date: string, amount: number) => tx('expense', amount, { accountId: 'chk', description: 'NETFLIX.COM', date })
+
+  it('builds a newest-first month timeline from the first match to now, with paid/missed/upcoming', () => {
+    // paid Oct & Dec; Nov missed; asOf Dec 20 so Dec is already paid
+    const h = billHistory(b, [t('2026-10-13', 15.99), t('2026-12-11', 15.99)], '2026-12-20')
+    expect(h.months.map(m => m.ym)).toEqual(['2026-12', '2026-11', '2026-10']) // newest first, starts at first match
+    expect(h.months.map(m => m.paid)).toEqual([true, false, true])
+    expect(h.months[1].missed).toBe(true)      // Nov: due date passed, no match
+    expect(h.paidCount).toBe(2)
+    expect(h.missedCount).toBe(1)
+    expect(h.matches).toHaveLength(2)          // every matching tx, newest first
+    expect(h.matches[0].date).toBe('2026-12-11')
+  })
+
+  it('marks the current month upcoming when its due date has not arrived', () => {
+    const h = billHistory(b, [t('2026-11-13', 15.99)], '2026-12-05') // due 13th, asOf 5th
+    expect(h.months[0]).toMatchObject({ ym: '2026-12', paid: false, upcoming: true, missed: false })
+  })
+
+  it('averages the actual amounts paid and flags drift', () => {
+    const h = billHistory(b, [t('2026-11-13', 15.99), t('2026-12-11', 24.99)], '2026-12-20')
+    expect(h.avgPaid).toBe(20.49)
+    expect(h.months.find(m => m.ym === '2026-12')!.amountDiffers).toBe(true) // 24.99 vs 15.99 > 15%
+    expect(h.lastPaid!.amount).toBe(24.99)
+  })
+
+  it('with no matches shows just the current month and no false misses', () => {
+    const h = billHistory(b, [], '2026-12-20')
+    expect(h.months).toHaveLength(1)
+    expect(h.months[0]).toMatchObject({ ym: '2026-12', missed: true })
+    expect(h.matches).toEqual([])
+    expect(h.avgPaid).toBeUndefined()
+  })
+
+  it('caps the timeline at maxMonths but keeps all matches', () => {
+    const txs = Array.from({ length: 10 }, (_, i) => t(`2026-${String(i + 1).padStart(2, '0')}-13`, 15.99))
+    const h = billHistory(b, txs, '2026-12-20', 3)
+    expect(h.months).toHaveLength(3)                 // only the 3 most recent months
+    expect(h.months.map(m => m.ym)).toEqual(['2026-12', '2026-11', '2026-10'])
+    expect(h.matches).toHaveLength(10)               // but every match is still listed
   })
 })

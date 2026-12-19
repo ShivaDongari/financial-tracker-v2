@@ -4,6 +4,8 @@
 
 import { Account, RecurringBill, Transaction } from '../types'
 import { cardSummary } from './cards'
+import { round } from './balances'
+import { addMonth } from '../lib/format'
 
 const AMOUNT_TOLERANCE = 0.15
 
@@ -23,14 +25,18 @@ export function addDaysISO(iso: string, days: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
 }
 
-/** Does a transaction satisfy a bill rule for month `ym`? (keyword + account + month) */
-export function matchesBill(bill: RecurringBill, tx: Transaction, ym: string): boolean {
+/** Does a transaction satisfy a bill rule, ignoring the month? (keyword + account, not a transfer) */
+export function matchesBillRule(bill: RecurringBill, tx: Transaction): boolean {
   if (tx.kind === 'transfer') return false
-  if (monthOf(tx.date) !== ym) return false
   if (bill.accountId && tx.accountId !== bill.accountId) return false
   const text = bill.matchText.trim().toLowerCase()
   if (!text) return false
   return (tx.description ?? '').toLowerCase().includes(text)
+}
+
+/** Does a transaction satisfy a bill rule for month `ym`? (keyword + account + month) */
+export function matchesBill(bill: RecurringBill, tx: Transaction, ym: string): boolean {
+  return monthOf(tx.date) === ym && matchesBillRule(bill, tx)
 }
 
 export type DueStatus = 'paid' | 'upcoming' | 'overdue'
@@ -91,4 +97,75 @@ export function upcomingDues(
   }
 
   return items.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))
+}
+
+// ISS-23 — per-bill history: the month-by-month paid/missed timeline and every transaction
+// that ever satisfied the rule. All DERIVED from the ledger (same matcher as billStatus).
+
+export interface BillMonth {
+  ym: string
+  dueDate: string
+  matched?: Transaction
+  paid: boolean
+  /** Amount actually paid that month (matched.amount), if any. */
+  amount?: number
+  /** Paid, but >15% off the expected figure. */
+  amountDiffers: boolean
+  /** Due date has passed with no match. */
+  missed: boolean
+  /** Due date is still in the future. */
+  upcoming: boolean
+}
+
+export interface BillHistory {
+  bill: RecurringBill
+  /** Newest month first, from the first month with a match (or the current month) to now. */
+  months: BillMonth[]
+  /** Every transaction matching the rule across the whole ledger, newest first. */
+  matches: Transaction[]
+  paidCount: number
+  missedCount: number
+  /** Average of all matched amounts — the real typical cost vs. the expected figure. */
+  avgPaid?: number
+  lastPaid?: Transaction
+}
+
+/**
+ * A bill's history: the month timeline (paid/missed/upcoming, with the amount paid and whether
+ * it drifted) plus the actual matched transactions. The timeline starts at the earliest match so
+ * it never invents "missed" months from before the bill existed; it's capped at `maxMonths`.
+ */
+export function billHistory(bill: RecurringBill, txs: Transaction[], asOf: string, maxMonths = 12): BillHistory {
+  const matches = txs
+    .filter(t => matchesBillRule(bill, t))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)) // newest first
+
+  const nowYm = monthOf(asOf)
+  const earliest = matches.length ? monthOf(matches[matches.length - 1].date) : nowYm
+  const startYm = earliest < nowYm ? earliest : nowYm
+
+  const yms: string[] = []
+  for (let ym = nowYm; ym >= startYm && yms.length < maxMonths; ym = addMonth(ym, -1)) yms.push(ym)
+
+  const months: BillMonth[] = yms.map(ym => {
+    const dueDate = clampDayISO(ym, bill.dayOfMonth)
+    const matched = matches.find(t => monthOf(t.date) === ym)
+    const amountDiffers = matched ? Math.abs(matched.amount - bill.amount) > bill.amount * AMOUNT_TOLERANCE : false
+    const future = dueDate > asOf
+    return {
+      ym, dueDate, matched, paid: !!matched, amount: matched?.amount,
+      amountDiffers, missed: !matched && !future, upcoming: !matched && future,
+    }
+  })
+
+  const avgPaid = matches.length
+    ? round(matches.reduce((s, t) => s + t.amount, 0) / matches.length)
+    : undefined
+
+  return {
+    bill, months, matches,
+    paidCount: months.filter(m => m.paid).length,
+    missedCount: months.filter(m => m.missed).length,
+    avgPaid, lastPaid: matches[0],
+  }
 }
