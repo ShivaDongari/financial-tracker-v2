@@ -250,12 +250,12 @@ describe('ISS-6 — per-counterparty breakdown of Borrowed/Lent', () => {
   it('splits a loan balance by counterparty (who you owe) and nets repayments', () => {
     const borrowed = acc('loan', 0, { id: 'b', openingDate: '2026-01-01' })
     const txs = [
-      tx('transfer', 1000, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'GravityNet', date: '2026-02-01' }), // borrow
+      tx('transfer', 1000, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'Acme Corp', date: '2026-02-01' }), // borrow
       tx('transfer', 200, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'Mom', date: '2026-02-02' }),         // borrow
-      tx('transfer', 400, { fromAccountId: 'c', toAccountId: 'b', counterparty: 'GravityNet', date: '2026-03-01' }),  // repay
+      tx('transfer', 400, { fromAccountId: 'c', toAccountId: 'b', counterparty: 'Acme Corp', date: '2026-03-01' }),  // repay
     ]
     expect(balanceByCounterparty(borrowed, txs)).toEqual([
-      { counterparty: 'GravityNet', amount: 600 }, // 1000 − 400, largest first
+      { counterparty: 'Acme Corp', amount: 600 }, // 1000 − 400, largest first
       { counterparty: 'Mom', amount: 200 },
     ])
     expect(balance(borrowed, txs)).toBe(800) // parts sum to the balance (opened at 0)
@@ -264,8 +264,8 @@ describe('ISS-6 — per-counterparty breakdown of Borrowed/Lent', () => {
   it('buckets a missing counterparty and drops settled (net-zero) people', () => {
     const borrowed = acc('loan', 0, { id: 'b' })
     const txs = [
-      tx('transfer', 500, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'Sandesh', date: '2026-02-01' }),
-      tx('transfer', 500, { fromAccountId: 'c', toAccountId: 'b', counterparty: 'Sandesh', date: '2026-03-01' }), // settled → dropped
+      tx('transfer', 500, { fromAccountId: 'b', toAccountId: 'c', counterparty: 'Taylor', date: '2026-02-01' }),
+      tx('transfer', 500, { fromAccountId: 'c', toAccountId: 'b', counterparty: 'Taylor', date: '2026-03-01' }), // settled → dropped
       tx('transfer', 50, { fromAccountId: 'b', toAccountId: 'c', date: '2026-02-05' }),                           // no counterparty
     ]
     expect(balanceByCounterparty(borrowed, txs)).toEqual([{ counterparty: '(unspecified)', amount: 50 }])
@@ -283,8 +283,8 @@ describe('ISS-6 — settle-up (shared pool) account, not a loan', () => {
     const checking = acc('checking', 1000, { id: 'c' })
     const shared = acc('settlement', 0, { id: 's', name: 'Settle-up' })
     const before = netWorth([checking, shared], [])
-    // you front $600 of shared costs for Sravan
-    const txs = [tx('transfer', 600, { fromAccountId: 'c', toAccountId: 's', counterparty: 'Sravan' })]
+    // you front $600 of shared costs for Morgan
+    const txs = [tx('transfer', 600, { fromAccountId: 'c', toAccountId: 's', counterparty: 'Morgan' })]
     expect(balance(checking, txs)).toBe(400)
     expect(balance(shared, txs)).toBe(600) // +600 = in your favor (he owes you to settle)
     expect(totalSpending(txs)).toBe(0)
@@ -296,8 +296,8 @@ describe('ISS-6 — settle-up (shared pool) account, not a loan', () => {
     const checking = acc('checking', 400, { id: 'c' })
     const shared = acc('settlement', 0, { id: 's' })
     const txs = [
-      tx('transfer', 600, { fromAccountId: 'c', toAccountId: 's', counterparty: 'Sravan', date: '2026-06-01' }),
-      tx('transfer', 600, { fromAccountId: 's', toAccountId: 'c', counterparty: 'Sravan', date: '2026-06-20' }), // settle
+      tx('transfer', 600, { fromAccountId: 'c', toAccountId: 's', counterparty: 'Morgan', date: '2026-06-01' }),
+      tx('transfer', 600, { fromAccountId: 's', toAccountId: 'c', counterparty: 'Morgan', date: '2026-06-20' }), // settle
     ]
     expect(balance(shared, txs)).toBe(0)
     expect(balance(checking, txs)).toBe(400)
@@ -308,7 +308,7 @@ describe('ISS-6 — settle-up (shared pool) account, not a loan', () => {
     const checking = acc('checking', 1000, { id: 'c' })
     const shared = acc('settlement', 0, { id: 's' })
     // he fronts $300 for you: money arrives to your checking, pool goes negative
-    const txs = [tx('transfer', 300, { fromAccountId: 's', toAccountId: 'c', counterparty: 'Sravan' })]
+    const txs = [tx('transfer', 300, { fromAccountId: 's', toAccountId: 'c', counterparty: 'Morgan' })]
     expect(balance(checking, txs)).toBe(1300)
     expect(balance(shared, txs)).toBe(-300) // you owe $300 to settle
     expect(netWorth([checking, shared], txs)).toBe(1000) // 1300 − 300; a settle-up is net-worth neutral
@@ -317,11 +317,11 @@ describe('ISS-6 — settle-up (shared pool) account, not a loan', () => {
   it('breaks the pool down per person like Lent/Borrowed', () => {
     const shared = acc('settlement', 0, { id: 's', openingDate: '2026-01-01' })
     const txs = [
-      tx('transfer', 750, { fromAccountId: 'c', toAccountId: 's', counterparty: 'Sravan', date: '2026-02-01' }),
+      tx('transfer', 750, { fromAccountId: 'c', toAccountId: 's', counterparty: 'Morgan', date: '2026-02-01' }),
       tx('transfer', 100, { fromAccountId: 's', toAccountId: 'c', counterparty: 'Alex', date: '2026-02-02' }), // you owe Alex
     ]
     expect(balanceByCounterparty(shared, txs)).toEqual([
-      { counterparty: 'Sravan', amount: 750 },  // owes you to settle
+      { counterparty: 'Morgan', amount: 750 },  // owes you to settle
       { counterparty: 'Alex', amount: -100 },   // you owe
     ])
     expect(balance(shared, txs)).toBe(650)

@@ -333,7 +333,7 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, seed, 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <input
                     className={field}
-                    placeholder="e.g. SHIVA DONGARI"
+                    placeholder="e.g. JAMIE RIVERA"
                     value={selfNames}
                     onChange={e => setSelfNames(e.target.value)}
                   />
@@ -364,7 +364,7 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, seed, 
                 </div>
                 <p className="mb-2 text-xs text-faint">
                   A row whose description contains the name/keyword becomes a transfer to that account
-                  (direction from the amount sign). e.g. “SRAVAN JAGGALA” → Sravan, “GRAVITYNET” → Borrowed. Saved for next time.
+                  (direction from the amount sign). e.g. “MORGAN ELLIS” → Morgan, “ACME CORP” → Borrowed. Saved for next time.
                 </p>
                 {routingRules.length === 0 ? (
                   <p className="text-xs text-faint">No rules yet — add one to auto-classify a recurring counterparty.</p>
