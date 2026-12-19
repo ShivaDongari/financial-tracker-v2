@@ -6,12 +6,16 @@ import { ACCOUNT_TYPE_LABEL, isSettlement, hasPeopleBreakdown } from '../lib/acc
 import { putAccount, removeAccount } from '../data/repo'
 import { money } from '../lib/format'
 import { AccountForm } from '../components/AccountForm'
+import { NetWorthDetailModal, AccountDetailModal } from '../components/DetailModals'
 
 export function AccountsPage() {
   const { uid, accounts, transactions } = useData()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Account | null>(null)
   const [showArchived, setShowArchived] = useState(false)
+  // ISS-22: drill-down detail for net worth and each account.
+  const [nwOpen, setNwOpen] = useState(false)
+  const [detail, setDetail] = useState<Account | null>(null)
 
   const visible = accounts.filter(a => showArchived || !a.archived)
   const settlements = visible.filter(a => isSettlement(a.type))
@@ -32,7 +36,7 @@ export function AccountsPage() {
   return (
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Net worth" value={money(nw)} tone={nw >= 0 ? 'pos' : 'neg'} big />
+        <Stat label="Net worth" value={money(nw)} tone={nw >= 0 ? 'pos' : 'neg'} big onClick={() => setNwOpen(true)} />
         <Stat label="Assets" value={money(totalAssets)} tone="pos" />
         <Stat label="Debt" value={money(totalDebt)} tone={totalDebt > 0 ? 'neg' : 'muted'} />
       </div>
@@ -47,21 +51,24 @@ export function AccountsPage() {
         </div>
       </div>
 
-      <AccountGroup title="Assets" accounts={assets} transactions={transactions} uid={uid} onEdit={setEditing} />
-      <AccountGroup title="Debts" accounts={debts} transactions={transactions} uid={uid} onEdit={setEditing} />
-      <AccountGroup title="Shared / Settle-up" accounts={settlements} transactions={transactions} uid={uid} onEdit={setEditing} />
+      <AccountGroup title="Assets" accounts={assets} transactions={transactions} uid={uid} onEdit={setEditing} onDetail={setDetail} />
+      <AccountGroup title="Debts" accounts={debts} transactions={transactions} uid={uid} onEdit={setEditing} onDetail={setDetail} />
+      <AccountGroup title="Shared / Settle-up" accounts={settlements} transactions={transactions} uid={uid} onEdit={setEditing} onDetail={setDetail} />
 
       {visible.length === 0 && <p className="text-muted">No accounts yet — add your first one.</p>}
 
       {adding && <AccountForm uid={uid} onClose={() => setAdding(false)} />}
       {editing && <AccountForm uid={uid} existing={editing} onClose={() => setEditing(null)} />}
+      {nwOpen && <NetWorthDetailModal accounts={accounts} transactions={transactions}
+        onClose={() => setNwOpen(false)} onPick={a => { setNwOpen(false); setDetail(a) }} />}
+      {detail && <AccountDetailModal account={detail} transactions={transactions} onClose={() => setDetail(null)} />}
     </div>
   )
 }
 
-function AccountGroup({ title, accounts, transactions, uid, onEdit }: {
+function AccountGroup({ title, accounts, transactions, uid, onEdit, onDetail }: {
   title: string; accounts: Account[]; transactions: Transaction[]
-  uid: string; onEdit: (a: Account) => void
+  uid: string; onEdit: (a: Account) => void; onDetail: (a: Account) => void
 }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   if (accounts.length === 0) return null
@@ -88,13 +95,13 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit }: {
                       aria-label={isOpen ? 'Collapse' : 'Expand'}
                     >{isOpen ? '▾' : '▸'}</button>
                   )}
-                  <div>
-                    <div className="font-medium text-ink">{a.name} {a.archived && <span className="text-xs text-faint">(archived)</span>}</div>
+                  <button type="button" onClick={() => onDetail(a)} className="text-left" title="See what makes up this balance">
+                    <div className="font-medium text-ink hover:text-accent">{a.name} {a.archived && <span className="text-xs text-faint">(archived)</span>}</div>
                     <div className="text-xs text-faint">
                       {ACCOUNT_TYPE_LABEL[a.type]}{a.institution ? ` · ${a.institution}` : ''}
                       {canExpand && <> · {perPerson.length} {perPerson.length === 1 ? 'person' : 'people'}</>}
                     </div>
-                  </div>
+                  </button>
                 </div>
                 <div className="flex items-center gap-3">
                   <div className={`text-right font-semibold tabular-nums ${b >= 0 ? (debt ? 'text-neg' : 'text-pos') : 'text-neg'}`}>
@@ -138,12 +145,15 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit }: {
   )
 }
 
-function Stat({ label, value, tone, big }: { label: string; value: string; tone: 'pos' | 'neg' | 'muted'; big?: boolean }) {
+function Stat({ label, value, tone, big, onClick }: { label: string; value: string; tone: 'pos' | 'neg' | 'muted'; big?: boolean; onClick?: () => void }) {
   const c = tone === 'pos' ? 'text-pos' : tone === 'neg' ? 'text-neg' : 'text-muted'
-  return (
-    <div className="card p-4">
-      <div className="text-xs font-semibold uppercase tracking-wide text-faint">{label}</div>
+  const inner = (
+    <>
+      <div className="text-xs font-semibold uppercase tracking-wide text-faint">{label}{onClick && <span className="ml-1 font-normal normal-case text-faint">· breakdown ›</span>}</div>
       <div className={`${big ? 'text-2xl' : 'text-xl'} font-bold tabular-nums ${c}`}>{value}</div>
-    </div>
+    </>
   )
+  return onClick
+    ? <button type="button" onClick={onClick} className="card p-4 text-left hover:border-accent">{inner}</button>
+    : <div className="card p-4">{inner}</div>
 }

@@ -7,6 +7,7 @@ import { balance, isDebt, netWorth, netWorthAsOf, cashFlow, spendingByCategory, 
 import { cardSummary, utilizationBand, CardSummary } from '../calc/cards'
 import { upcomingDues, DueItem } from '../calc/dues'
 import { findAttention, Finding, Severity } from '../calc/attention'
+import { NetWorthDetailModal, AccountDetailModal } from '../components/DetailModals'
 import { categoryMeta } from '../lib/categories'
 import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
 import {
@@ -22,6 +23,8 @@ export function DashboardPage() {
   const [adding, setAdding] = useState(false)
   const [payCard, setPayCard] = useState<Account | null>(null)
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const [nwOpen, setNwOpen] = useState(false)
+  const [detailAcc, setDetailAcc] = useState<Account | null>(null)
 
   const cards = useMemo(() => {
     const today = todayISO()
@@ -130,7 +133,7 @@ export function DashboardPage() {
       <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr_1.1fr_1fr]">
         <div className="flex flex-col gap-4">
           <StatCard label="Net worth" value={money(d.headlineNw)}
-            badge={<Delta n={d.nwDelta} />} />
+            badge={<Delta n={d.nwDelta} />} onClick={() => setNwOpen(true)} />
           <StatCard label={`Spent in ${monthShort(month)}`} value={money(d.cf.expense)}
             badge={<Delta n={d.cf.expense - d.prevCf.expense} invert />}
             note={d.monthUncat > 0 ? `${d.monthUncat} uncategorized` : undefined} />
@@ -184,12 +187,15 @@ export function DashboardPage() {
 
         <Card>
           <CardHead title="Accounts" aside={<Link to="/accounts" className="hover:text-ink">Manage</Link>} />
-          {d.ranked.slice(0, 6).map(a => <AccountRow key={a.id} account={a} txs={transactions} />)}
+          {d.ranked.slice(0, 6).map(a => <AccountRow key={a.id} account={a} txs={transactions} onOpen={() => setDetailAcc(a)} />)}
         </Card>
       </div>
 
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
       {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
+      {nwOpen && <NetWorthDetailModal accounts={accounts} transactions={transactions}
+        onClose={() => setNwOpen(false)} onPick={a => { setNwOpen(false); setDetailAcc(a) }} />}
+      {detailAcc && <AccountDetailModal account={detailAcc} transactions={transactions} onClose={() => setDetailAcc(null)} />}
       {payCard && (
         <TransactionForm uid={uid} accounts={accounts} onClose={() => setPayCard(null)}
           prefill={{
@@ -287,15 +293,18 @@ function CardHead({ title, aside }: { title: string; aside?: ReactNode }) {
   )
 }
 
-function StatCard({ label, value, badge, note }: { label: string; value: string; badge?: ReactNode; note?: ReactNode }) {
-  return (
-    <div className="card p-[18px]">
-      <div className="text-[12px] font-semibold text-faint">{label}</div>
+function StatCard({ label, value, badge, note, onClick }: { label: string; value: string; badge?: ReactNode; note?: ReactNode; onClick?: () => void }) {
+  const inner = (
+    <>
+      <div className="text-[12px] font-semibold text-faint">{label}{onClick && <span className="ml-1 font-normal text-faint">· breakdown ›</span>}</div>
       <div className="my-1.5 text-[26px] font-bold tracking-tight text-ink">{value}</div>
       {badge}
       {note && <div className="mt-1 text-[11px] font-medium" style={{ color: '#d78a3a' }}>⚑ {note}</div>}
-    </div>
+    </>
   )
+  return onClick
+    ? <button type="button" onClick={onClick} className="card block w-full p-[18px] text-left hover:border-accent">{inner}</button>
+    : <div className="card p-[18px]">{inner}</div>
 }
 
 const SEV_DOT: Record<Severity, string> = { high: 'var(--neg)', med: '#d78a3a', low: 'var(--faint)' }
@@ -435,11 +444,12 @@ function ActivityRow({ tx, accounts }: { tx: Transaction; accounts: Record<strin
   )
 }
 
-function AccountRow({ account, txs }: { account: Account; txs: Transaction[] }) {
+function AccountRow({ account, txs, onOpen }: { account: Account; txs: Transaction[]; onOpen?: () => void }) {
   const b = balance(account, txs)
   const debt = isDebt(account.type)
   return (
-    <div className="flex items-center justify-between border-b border-track py-[10px] last:border-0">
+    <button type="button" onClick={onOpen}
+      className="flex w-full items-center justify-between border-b border-track py-[10px] text-left last:border-0 hover:opacity-80">
       <div>
         <div className="font-semibold text-ink">{account.name}</div>
         <div className="text-[11.5px] text-faint">{ACCOUNT_TYPE_LABEL[account.type]}</div>
@@ -447,7 +457,7 @@ function AccountRow({ account, txs }: { account: Account; txs: Transaction[] }) 
       <div className={`font-bold tabular-nums ${b >= 0 ? (debt ? 'text-neg' : 'text-pos') : 'text-neg'}`}>
         {money(b)}{debt && <span className="ml-1 text-[11px] font-normal text-faint">owed</span>}
       </div>
-    </div>
+    </button>
   )
 }
 
