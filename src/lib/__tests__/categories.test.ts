@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { categoryMeta, categoryKind, definedCategories, setCustomCategoryDefs } from '../categories'
+import { categoryMeta, categoryKind, definedCategories, setCustomCategoryDefs, canonicalCategoryName } from '../categories'
 import { CustomCategory } from '../../types'
 
 const def = (name: string, kind: 'spending' | 'income', icon = '•', color = '#111111'): CustomCategory =>
@@ -33,5 +33,26 @@ describe('ISS-17 Phase 2 — custom category registry', () => {
     expect(spend).not.toContain('Side gig')
     expect(spend.filter(n => n === 'Groceries')).toHaveLength(1)
     expect(definedCategories('income').map(c => c.name)).toContain('Side gig')
+  })
+})
+
+describe('ISS-24 — canonicalCategoryName (prevent case/space-only duplicate buckets)', () => {
+  it('snaps a case/whitespace variant of a preset to the preset spelling', () => {
+    expect(canonicalCategoryName('food & dining')).toBe('Food & dining')
+    expect(canonicalCategoryName('  GROCERIES ')).toBe('Groceries')
+  })
+
+  it('snaps to a user-defined category', () => {
+    setCustomCategoryDefs([def('Trips', 'spending')])
+    expect(canonicalCategoryName('trips')).toBe('Trips')
+  })
+
+  it('snaps to an in-use name passed via extra', () => {
+    expect(canonicalCategoryName('subscriptions box', ['Subscriptions Box'])).toBe('Subscriptions Box')
+  })
+
+  it('returns the trimmed input for a genuinely new category', () => {
+    expect(canonicalCategoryName('  Crypto ')).toBe('Crypto')
+    expect(canonicalCategoryName('')).toBe('')
   })
 })

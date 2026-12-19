@@ -145,8 +145,9 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, seed, 
       account, batchId, existing, newId,
       selfNames: selfNamesArr, selfCounterpartId,
       existingTransfers, routingRules,
+      existingCounterparties: counterpartyOptions,
     })
-  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId, existingTransfers, routingRules])
+  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId, existingTransfers, routingRules, counterpartyOptions])
 
   const included = (c: Candidate) => overrides[c.tx.id] ?? c.include
   const newCount = candidates.filter(c => !c.duplicate && !c.counterpart).length

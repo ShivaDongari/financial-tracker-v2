@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { Account, RecurringBill, Transaction } from '../types'
 import { putRecurring, newId } from '../data/repo'
 import { money } from '../lib/format'
-import { CATEGORIES } from '../lib/categories'
+import { CATEGORIES, canonicalCategoryName } from '../lib/categories'
+import { customCategoriesInUse } from '../lib/categoryAdmin'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
 
 export function BillForm({ uid, accounts, transactions, existing, prefill, onClose }: {
@@ -53,7 +54,8 @@ export function BillForm({ uid, accounts, transactions, existing, prefill, onClo
       accountId,
       amount: Number(amount),
       dayOfMonth: day,
-      category: category.trim() || undefined,
+      // ISS-24: snap to an existing category spelling so bills don't spawn case-variant buckets.
+      category: canonicalCategoryName(category, customCategoriesInUse(transactions)) || undefined,
       active,
       createdAt: existing?.createdAt ?? new Date().toISOString(),
     }
