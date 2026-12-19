@@ -58,6 +58,16 @@ const BANK_CATEGORY_MAP: Record<string, string> = {
   'professional services': 'Other',
   'gifts & donations': 'Other',
   'miscellaneous': 'Other',
+  // ISS-20 follow-up: unambiguous spending labels seen from BMO/Discover/Capital One/Zolve
+  // that the base map missed. Capital One uses a slash form for these two.
+  'gas/automotive': 'Transport',
+  'internet': 'Utilities',
+  // Deliberately NOT mapped — so they fall through to keyword guessing instead:
+  //  • catch-all / ambiguous labels (Discover "Services", "Travel/ Entertainment"; Capital One
+  //    "Other Services") — a bank label is TRUSTED over the merchant keyword, so forcing a vague
+  //    bucket here would override a more precise keyword match (e.g. NETFLIX → Subscriptions).
+  //  • payment / credit / transfer labels (Discover "Payments and Credits", "Awards and Rebate
+  //    Credits"; Capital One "Payment/Credit"; Zolve "TRANSFER") — not spending categories at all.
 }
 
 /** Normalize a bank label: lowercase, collapse spaces, unify "and" → "&". */

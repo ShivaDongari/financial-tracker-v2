@@ -89,6 +89,22 @@ describe('mapBankCategory — bank taxonomy → FinTracker category', () => {
     expect(mapBankCategory('Bills & utilities')).toBe('Utilities')
   })
 
+  it('maps the slash-form labels Capital One uses', () => {
+    expect(mapBankCategory('Gas/Automotive')).toBe('Transport')
+    expect(mapBankCategory('internet')).toBe('Utilities')
+  })
+
+  it('leaves vague, payment and transfer labels unmapped (so keyword guessing can win)', () => {
+    // catch-all / ambiguous → fall through to the merchant keyword, which is usually more precise
+    expect(mapBankCategory('Services')).toBeUndefined()
+    expect(mapBankCategory('Other Services')).toBeUndefined()
+    expect(mapBankCategory('Travel/ Entertainment')).toBeUndefined()
+    // not spending categories at all
+    expect(mapBankCategory('Payments and Credits')).toBeUndefined()
+    expect(mapBankCategory('Payment/Credit')).toBeUndefined()
+    expect(mapBankCategory('TRANSFER')).toBeUndefined()
+  })
+
   it('returns undefined for an unknown label or nothing', () => {
     expect(mapBankCategory('Crypto')).toBeUndefined()
     expect(mapBankCategory('')).toBeUndefined()
