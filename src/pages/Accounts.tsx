@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { Account, Transaction } from '../types'
 import { balance, isDebt, netWorth, balanceByCounterparty } from '../calc/balances'
-import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
+import { ACCOUNT_TYPE_LABEL, isSettlement, hasPeopleBreakdown } from '../lib/accounts'
 import { putAccount, removeAccount } from '../data/repo'
 import { money } from '../lib/format'
 import { AccountForm } from '../components/AccountForm'
@@ -14,11 +14,19 @@ export function AccountsPage() {
   const [showArchived, setShowArchived] = useState(false)
 
   const visible = accounts.filter(a => showArchived || !a.archived)
-  const assets = visible.filter(a => !isDebt(a.type))
+  const settlements = visible.filter(a => isSettlement(a.type))
+  const assets = visible.filter(a => !isDebt(a.type) && !isSettlement(a.type))
   const debts = visible.filter(a => isDebt(a.type))
 
-  const totalAssets = assets.reduce((s, a) => s + balance(a, transactions), 0)
-  const totalDebt = debts.reduce((s, a) => s + balance(a, transactions), 0)
+  let totalAssets = assets.reduce((s, a) => s + balance(a, transactions), 0)
+  let totalDebt = debts.reduce((s, a) => s + balance(a, transactions), 0)
+  // A settle-up pool nets both ways: a positive balance is money owed to you (an asset),
+  // a negative one is money you owe (a debt). Route each by sign so the tiles reconcile.
+  for (const s of settlements) {
+    const b = balance(s, transactions)
+    if (b >= 0) totalAssets += b
+    else totalDebt += -b
+  }
   const nw = netWorth(accounts, transactions)
 
   return (
@@ -41,6 +49,7 @@ export function AccountsPage() {
 
       <AccountGroup title="Assets" accounts={assets} transactions={transactions} uid={uid} onEdit={setEditing} />
       <AccountGroup title="Debts" accounts={debts} transactions={transactions} uid={uid} onEdit={setEditing} />
+      <AccountGroup title="Shared / Settle-up" accounts={settlements} transactions={transactions} uid={uid} onEdit={setEditing} />
 
       {visible.length === 0 && <p className="text-muted">No accounts yet — add your first one.</p>}
 
@@ -63,8 +72,9 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit }: {
         {accounts.map(a => {
           const b = balance(a, transactions)
           const debt = isDebt(a.type)
-          // ISS-6: per-person breakdown for Borrowed (loan) / Lent (receivable) accounts.
-          const perPerson = (a.type === 'loan' || a.type === 'receivable') ? balanceByCounterparty(a, transactions) : []
+          const settle = isSettlement(a.type)
+          // ISS-6: per-person breakdown for Borrowed (loan) / Lent (receivable) / Settle-up.
+          const perPerson = hasPeopleBreakdown(a.type) ? balanceByCounterparty(a, transactions) : []
           const canExpand = perPerson.length > 0
           const isOpen = !!expanded[a.id]
           return (
@@ -88,7 +98,9 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit }: {
                 </div>
                 <div className="flex items-center gap-3">
                   <div className={`text-right font-semibold tabular-nums ${b >= 0 ? (debt ? 'text-neg' : 'text-pos') : 'text-neg'}`}>
-                    {money(b)}{debt ? <span className="ml-1 text-xs font-normal text-faint">owed</span> : ''}
+                    {settle ? money(Math.abs(b)) : money(b)}
+                    {debt && <span className="ml-1 text-xs font-normal text-faint">owed</span>}
+                    {settle && <span className="ml-1 text-xs font-normal text-faint">{b >= 0 ? 'in your favor' : 'you owe'}</span>}
                   </div>
                   <button onClick={() => onEdit(a)} className="text-xs text-muted hover:text-ink">Edit</button>
                   <button
