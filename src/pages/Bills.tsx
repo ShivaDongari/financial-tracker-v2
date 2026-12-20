@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { RecurringBill } from '../types'
 import { billStatus, DueStatus } from '../calc/dues'
+import { cardStatementDue } from '../calc/cards'
 import { detectRecurring, RecurringCandidate } from '../calc/recurring'
 import { removeRecurring } from '../data/repo'
 import { money, shortDate, todayISO } from '../lib/format'
@@ -28,6 +29,15 @@ export function BillsPage() {
   const suggestions = useMemo(
     () => detectRecurring(transactions, recurring).filter(c => !dismissed.has(c.key)).slice(0, 8),
     [transactions, recurring, dismissed])
+
+  // Credit-card statement payments, surfaced as bills (derived from the ledger).
+  const cardDues = useMemo(
+    () => accounts
+      .filter(a => a.type === 'credit_card' && !a.archived && a.dueDay)
+      .map(a => ({ account: a, due: cardStatementDue(a, transactions, today) }))
+      .filter(x => x.due.status !== 'none')
+      .sort((a, b) => ((a.due.dueDate ?? '') < (b.due.dueDate ?? '') ? -1 : (a.due.dueDate ?? '') > (b.due.dueDate ?? '') ? 1 : 0)),
+    [accounts, transactions, today])
 
   return (
     <div className="space-y-5">
@@ -103,6 +113,40 @@ export function BillsPage() {
               </div>
             )
           })}
+        </div>
+      )}
+
+      {cardDues.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold text-ink">Card payments <span className="text-sm text-faint">({cardDues.length})</span></h2>
+          <p className="max-w-2xl text-sm text-muted">
+            Each credit card's statement, as a bill. The amount due and due date are derived from
+            the ledger; it's marked paid when payments since the statement closed cover it.
+          </p>
+          <div className="card divide-y divide-track overflow-hidden !p-0">
+            {cardDues.map(({ account, due }) => (
+              <div key={account.id} className="flex items-center gap-3 px-4 py-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white" style={{ background: 'var(--accent)' }}>💳</span>
+                <div className="min-w-0">
+                  <div className="font-medium text-ink">{account.name} payment</div>
+                  <div className="text-xs text-faint">
+                    {account.institution ? account.institution + ' · ' : ''}
+                    {due.statementCloseDate ? `statement closed ${shortDate(due.statementCloseDate)}` : 'current balance'}
+                    {due.minimumDue != null ? ` · min ${money(due.minimumDue)}` : ''}
+                  </div>
+                </div>
+                <div className="ml-auto flex items-center gap-4">
+                  <div className="text-right">
+                    <div className="font-semibold tabular-nums text-ink">{money(due.statement)}</div>
+                    {due.status === 'paid'
+                      ? <div className="text-[11px] text-faint">paid {money(due.paidToward)}</div>
+                      : due.paidToward > 0 && <div className="text-[11px] text-faint">paid {money(due.paidToward)} so far</div>}
+                  </div>
+                  {due.dueDate && <StatusChip status={due.status as DueStatus} dueDate={due.dueDate} />}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
