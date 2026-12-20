@@ -67,6 +67,8 @@ export interface DueItem {
   sublabel?: string
   date: string
   amount: number
+  /** Credit-card dues only: the statement's minimum payment, if known. */
+  min?: number
   status: DueStatus
 }
 
@@ -93,7 +95,7 @@ export function upcomingDues(
     const cs = cardSummary(a, txs, asOf)
     if (cs.owed <= 0 || !cs.dueDate || cs.dueDate > horizon) continue
     const dueAmt = cs.statement && cs.statement > 0 ? cs.statement : cs.owed
-    items.push({ id: a.id, kind: 'card', label: `${a.name} payment`, sublabel: 'Credit card', date: cs.dueDate, amount: dueAmt, status: 'upcoming' })
+    items.push({ id: a.id, kind: 'card', label: `${a.name} payment`, sublabel: 'Credit card', date: cs.dueDate, amount: dueAmt, min: cs.minimumDue ?? undefined, status: 'upcoming' })
   }
 
   return items.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0))

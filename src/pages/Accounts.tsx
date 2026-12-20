@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { Account, Transaction } from '../types'
 import { balance, isDebt, netWorth, balanceByCounterparty } from '../calc/balances'
-import { ACCOUNT_TYPE_LABEL, isSettlement, hasPeopleBreakdown } from '../lib/accounts'
+import { cardStatementDue, CardDueStatus } from '../calc/cards'
+import { ACCOUNT_TYPE_LABEL, isSettlement, hasPeopleBreakdown, isCard } from '../lib/accounts'
 import { putAccount, removeAccount } from '../data/repo'
-import { money } from '../lib/format'
+import { money, shortDate, todayISO } from '../lib/format'
 import { AccountForm } from '../components/AccountForm'
 import { NetWorthDetailModal, AccountDetailModal } from '../components/DetailModals'
 
@@ -84,6 +85,8 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit, onDetail }: 
           const perPerson = hasPeopleBreakdown(a.type) ? balanceByCounterparty(a, transactions) : []
           const canExpand = perPerson.length > 0
           const isOpen = !!expanded[a.id]
+          // Credit-card statement obligation (derived): what's due this cycle + min + due date.
+          const cardDue = isCard(a.type) ? cardStatementDue(a, transactions, todayISO()) : null
           return (
             <div key={a.id} className={a.archived ? 'opacity-50' : ''}>
               <div className="flex items-center justify-between px-4 py-3">
@@ -120,6 +123,7 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit, onDetail }: 
                   >Delete</button>
                 </div>
               </div>
+              {cardDue && cardDue.status !== 'none' && <StatementStrip due={cardDue} />}
               {canExpand && isOpen && (
                 <div className="space-y-1 border-t border-track bg-black/10 px-4 py-2 pl-10">
                   {perPerson.map(p => (
@@ -141,6 +145,35 @@ function AccountGroup({ title, accounts, transactions, uid, onEdit, onDetail }: 
           )
         })}
       </div>
+    </div>
+  )
+}
+
+const DUE_CHIP: Record<Exclude<CardDueStatus, 'none'>, { cls: string; label: (d: string | null) => string }> = {
+  paid: { cls: 'badge-up', label: () => 'Paid' },
+  upcoming: { cls: 'chip-tag', label: d => (d ? `Due ${shortDate(d)}` : 'Due') },
+  overdue: { cls: 'badge-down', label: d => (d ? `Overdue ${shortDate(d)}` : 'Overdue') },
+}
+
+function CardDueChip({ status, dueDate }: { status: CardDueStatus; dueDate: string | null }) {
+  if (status === 'none') return null
+  const m = DUE_CHIP[status]
+  return <span className={`badge ${m.cls} w-[112px] justify-center`}>{m.label(dueDate)}</span>
+}
+
+function StatementStrip({ due }: { due: ReturnType<typeof cardStatementDue> }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-track px-4 py-2 pl-10 text-xs" style={{ background: 'var(--chip)' }}>
+      <span className="text-muted">
+        Statement <span className="font-semibold tabular-nums text-ink">{money(due.statement)}</span>
+      </span>
+      {due.minimumDue != null && (
+        <span className="text-muted">min <span className="font-semibold tabular-nums text-ink">{money(due.minimumDue)}</span></span>
+      )}
+      {due.status === 'paid' && due.paidToward > 0 && (
+        <span className="text-faint">paid {money(due.paidToward)}</span>
+      )}
+      <span className="ml-auto"><CardDueChip status={due.status} dueDate={due.dueDate} /></span>
     </div>
   )
 }

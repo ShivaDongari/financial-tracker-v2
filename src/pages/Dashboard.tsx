@@ -224,7 +224,7 @@ function DueSoonCard({ items }: { items: DueItem[] }) {
           </span>
           <div className="min-w-0">
             <div className="truncate font-semibold text-ink">{i.label}</div>
-            <div className="text-[11.5px] text-faint">{i.sublabel ? i.sublabel + ' · ' : ''}{shortDate(i.date)}</div>
+            <div className="text-[11.5px] text-faint">{i.sublabel ? i.sublabel + ' · ' : ''}{shortDate(i.date)}{i.min != null ? ` · min ${money(i.min)}` : ''}</div>
           </div>
           <div className="ml-auto text-right">
             <div className="font-semibold tabular-nums text-ink">{money(i.amount)}</div>
@@ -269,9 +269,17 @@ function CardTile({ account, s, onPay }: { account: Account; s: CardSummary; onP
       )}
 
       {(s.statement != null || s.dueDate) && (
-        <div className="mt-3 flex items-center justify-between rounded-xl px-3 py-2 text-[12.5px]" style={{ background: 'var(--chip)' }}>
-          <span className="text-muted">{s.statement != null ? 'Statement due' : 'Due'}</span>
-          <span className="font-semibold text-ink">{money(dueAmt)}{s.dueDate && <span className="ml-1 font-normal text-faint">by {shortDate(s.dueDate)}</span>}</span>
+        <div className="mt-3 rounded-xl px-3 py-2 text-[12.5px]" style={{ background: 'var(--chip)' }}>
+          <div className="flex items-center justify-between">
+            <span className="text-muted">{s.statement != null ? 'Statement due' : 'Due'}</span>
+            <span className="font-semibold text-ink">{money(dueAmt)}{s.dueDate && <span className="ml-1 font-normal text-faint">by {shortDate(s.dueDate)}</span>}</span>
+          </div>
+          {s.minimumDue != null && (
+            <div className="mt-1 flex items-center justify-between text-faint">
+              <span>Minimum</span>
+              <span className="font-medium">{money(s.minimumDue)}</span>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { Account, Transaction, TxKind } from '../../types'
 import { balance } from '../balances'
-import { cardSummary, mostRecentDayOnOrBefore, nextDayOnOrAfter, utilizationBand } from '../cards'
+import { cardSummary, cardStatementDue, mostRecentDayOnOrBefore, nextDayOnOrAfter, utilizationBand } from '../cards'
 
 let seq = 0
 const card = (over: Partial<Account> = {}): Account => ({
@@ -74,6 +74,58 @@ describe('cardSummary', () => {
     expect(s.utilization).toBeNull()
     expect(s.statement).toBeNull()
     expect(s.dueDate).toBeNull()
+    expect(s.minimumDue).toBeNull()
+  })
+
+  it('minimumDue passes through from the account', () => {
+    const withMin = card({ id: 'm', statementDay: 10, dueDay: 28, minimumDue: 35, openingDate: '2026-06-01' })
+    expect(cardSummary(withMin, [], '2026-06-30').minimumDue).toBe(35)
+  })
+})
+
+describe('cardStatementDue', () => {
+  const cc = card({ id: 'cc', statementDay: 10, dueDay: 28, minimumDue: 35, openingDate: '2026-06-01' })
+  const charges: Transaction[] = [
+    tx('expense', 300, { accountId: 'cc', date: '2026-06-05' }), // in the statement (before close 06-10)
+    tx('expense', 200, { accountId: 'cc', date: '2026-06-20' }), // after close — not in this statement
+  ]
+
+  it('statement = balance at close; due date is the first due-day AFTER the close', () => {
+    const d = cardStatementDue(cc, charges, '2026-06-30')
+    expect(d.statementCloseDate).toBe('2026-06-10')
+    expect(d.statement).toBe(300)
+    expect(d.minimumDue).toBe(35)
+    expect(d.dueDate).toBe('2026-06-28') // first 28th after the 06-10 close
+  })
+
+  it('a partial payment after close leaves it overdue once the due date passes', () => {
+    const txs = [...charges, tx('transfer', 100, { fromAccountId: 'chk', toAccountId: 'cc', date: '2026-06-25' })]
+    const d = cardStatementDue(cc, txs, '2026-06-30') // past the 06-28 due date
+    expect(d.paidToward).toBe(100)
+    expect(d.status).toBe('overdue')
+  })
+
+  it('upcoming before the due date passes, with nothing paid yet', () => {
+    const d = cardStatementDue(cc, charges, '2026-06-15')
+    expect(d.paidToward).toBe(0)
+    expect(d.status).toBe('upcoming')
+  })
+
+  it('payments since close that cover the statement → paid (and ignore a pre-close payment)', () => {
+    const txs = [
+      ...charges,
+      tx('transfer', 50, { fromAccountId: 'chk', toAccountId: 'cc', date: '2026-06-08' }),  // before close — prior statement
+      tx('transfer', 300, { fromAccountId: 'chk', toAccountId: 'cc', date: '2026-06-27' }), // covers the statement
+    ]
+    const d = cardStatementDue(cc, txs, '2026-06-30')
+    expect(d.paidToward).toBe(300) // only the post-close payment counts
+    expect(d.status).toBe('paid')
+  })
+
+  it('nothing owed at close → status none', () => {
+    const d = cardStatementDue(cc, [], '2026-06-30')
+    expect(d.statement).toBe(0)
+    expect(d.status).toBe('none')
   })
 })
 

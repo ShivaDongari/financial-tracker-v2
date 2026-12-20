@@ -14,6 +14,7 @@ export function AccountForm({ uid, existing, onClose }: { uid: string; existing?
   const [creditLimit, setCreditLimit] = useState(String(existing?.creditLimit ?? ''))
   const [statementDay, setStatementDay] = useState(String(existing?.statementDay ?? ''))
   const [dueDay, setDueDay] = useState(String(existing?.dueDay ?? ''))
+  const [minimumDue, setMinimumDue] = useState(String(existing?.minimumDue ?? ''))
 
   const dayOrUndef = (s: string) => {
     const n = Math.round(Number(s))
@@ -31,6 +32,7 @@ export function AccountForm({ uid, existing, onClose }: { uid: string; existing?
       creditLimit: isCard(type) && creditLimit ? Number(creditLimit) : undefined,
       statementDay: dayOrUndef(statementDay),
       dueDay: dayOrUndef(dueDay),
+      minimumDue: isCard(type) && minimumDue ? Number(minimumDue) : undefined,
       archived: existing?.archived,
     }
     await putAccount(uid, account)
@@ -67,18 +69,25 @@ export function AccountForm({ uid, existing, onClose }: { uid: string; existing?
           </div>
         </div>
         {isCard(type) && (
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className={labelCls}>Credit limit</label>
-              <input className={field} type="number" value={creditLimit} onChange={e => setCreditLimit(e.target.value)} placeholder="5000" />
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className={labelCls}>Credit limit</label>
+                <input className={field} type="number" value={creditLimit} onChange={e => setCreditLimit(e.target.value)} placeholder="5000" />
+              </div>
+              <div>
+                <label className={labelCls}>Statement day</label>
+                <input className={field} type="number" min={1} max={31} value={statementDay} onChange={e => setStatementDay(e.target.value)} placeholder="10" />
+              </div>
+              <div>
+                <label className={labelCls}>Due day</label>
+                <input className={field} type="number" min={1} max={31} value={dueDay} onChange={e => setDueDay(e.target.value)} placeholder="28" />
+              </div>
             </div>
             <div>
-              <label className={labelCls}>Statement day</label>
-              <input className={field} type="number" min={1} max={31} value={statementDay} onChange={e => setStatementDay(e.target.value)} placeholder="10" />
-            </div>
-            <div>
-              <label className={labelCls}>Due day</label>
-              <input className={field} type="number" min={1} max={31} value={dueDay} onChange={e => setDueDay(e.target.value)} placeholder="28" />
+              <label className={labelCls}>Minimum payment due</label>
+              <input className={field} type="number" value={minimumDue} onChange={e => setMinimumDue(e.target.value)} placeholder="35" />
+              <p className="mt-1 text-[11px] text-faint">From your latest statement. The statement balance &amp; due date are worked out from the ledger.</p>
             </div>
           </div>
         )}

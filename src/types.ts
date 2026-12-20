@@ -28,6 +28,9 @@ export interface Account {
   statementDay?: number
   /** Credit cards: day of month payment is due (1–31). Drives "what's due soon". */
   dueDay?: number
+  /** Credit cards: the current statement's minimum payment due (USD). Stored, not derivable —
+   *  it comes off the statement and the user updates it each cycle. */
+  minimumDue?: number
   archived?: boolean
 }
 
