@@ -80,8 +80,8 @@ describe('bankSyncToRows → buildCandidates (end to end)', () => {
 
 describe('mapBankCategory — bank taxonomy → FinTracker category', () => {
   it('maps the common labels, case/spacing/"and"-insensitive', () => {
-    expect(mapBankCategory('Gas')).toBe('Transport')
-    expect(mapBankCategory('Automotive')).toBe('Transport')
+    expect(mapBankCategory('Gas')).toBe('Vehicle')
+    expect(mapBankCategory('Automotive')).toBe('Vehicle')
     expect(mapBankCategory('Food & drink')).toBe('Food & dining')
     expect(mapBankCategory('food and drink')).toBe('Food & dining')
     expect(mapBankCategory('Fees & adjustments')).toBe('Fees & charges')
@@ -90,8 +90,15 @@ describe('mapBankCategory — bank taxonomy → FinTracker category', () => {
   })
 
   it('maps the slash-form labels Capital One uses', () => {
-    expect(mapBankCategory('Gas/Automotive')).toBe('Transport')
+    expect(mapBankCategory('Gas/Automotive')).toBe('Vehicle')
     expect(mapBankCategory('internet')).toBe('Utilities')
+  })
+
+  it("maps Discover's own category labels", () => {
+    expect(mapBankCategory('Gasoline')).toBe('Vehicle')
+    expect(mapBankCategory('Warehouse Clubs')).toBe('Groceries')
+    expect(mapBankCategory('Department Stores')).toBe('Shopping')
+    expect(mapBankCategory('Medical Services')).toBe('Health')
   })
 
   it('leaves vague, payment and transfer labels unmapped (so keyword guessing can win)', () => {
@@ -123,7 +130,7 @@ describe('bank category flows through import (the two-Walmart case)', () => {
   it('bankSyncToRows maps the bank category onto the row', () => {
     const rows = bankSyncToRows(walmarts)
     expect(rows[0].category).toBe('Groceries')
-    expect(rows[1].category).toBe('Transport')
+    expect(rows[1].category).toBe('Vehicle')
   })
 
   it('buildCandidates honors the bank category over the merchant guess', () => {
@@ -131,7 +138,7 @@ describe('bank category flows through import (the two-Walmart case)', () => {
     let n = 0
     const cands = buildCandidates(rows, { account: acct, batchId: 'b1', existing: new Set(), newId: () => `id${++n}` })
     expect(cands[0].tx.category).toBe('Groceries')
-    expect(cands[1].tx.category).toBe('Transport') // NOT Shopping — the bank said Gas
+    expect(cands[1].tx.category).toBe('Vehicle') // NOT Shopping — the bank said Gas (→ Vehicle)
   })
 
   it('falls back to keyword guessing when no bank category is present', () => {
