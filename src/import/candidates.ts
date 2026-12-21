@@ -5,6 +5,7 @@ import { Account, Transaction } from '../types'
 import { round } from '../calc/balances'
 import { OfxTxn, parseAmount, parseDate, hashId } from './parse'
 import { guessCategory } from './categoryGuess'
+import { learnedCategory, LearnedCategory } from './learned'
 import { canonicalCounterparty } from '../lib/counterparties'
 
 /** Which sign in the file means money LEFT the account. */
@@ -166,6 +167,10 @@ export interface BuildOpts {
   routingRules?: RoutingRule[]
   /** ISS-24: existing counterparty names, so a routed counterparty snaps to an existing spelling. */
   existingCounterparties?: string[]
+  /** Tier 1: merchant→category learned from the user's own past categorizations. When a merchant's
+   *  history is unanimous this wins over the bank's coarser label; mixed merchants fall through to
+   *  it. Built with buildMerchantIndex(transactions). */
+  learned?: Map<string, LearnedCategory>
 }
 
 /**
@@ -225,15 +230,28 @@ export function buildCandidates(rows: RawRow[], opts: BuildOpts): Candidate[] {
       }
     } else {
       const kind: 'expense' | 'income' = r.amount < 0 ? 'expense' : 'income'
-      // Honor a category the source already provided (e.g. the bank's own column, mapped);
-      // otherwise fall back to keyword guessing, and only for expenses.
-      const category = r.category ?? (kind === 'expense' ? guessCategory(r.description) : undefined)
+      // Category resolution for expenses (income is left for manual tagging):
+      //  1. the user's OWN unanimous history for this merchant (tier 1) — wins over the bank;
+      //  2. a category the source already provided (the bank's own column, mapped);
+      //  3. keyword guessing.
+      let category: string | undefined
+      let subcategory: string | undefined
+      if (kind === 'expense') {
+        const learned = learnedCategory(r.description, opts.learned)
+        if (learned) {
+          category = learned.category
+          subcategory = learned.subcategory
+        } else {
+          category = r.category ?? guessCategory(r.description)
+        }
+      }
       tx = {
         ...base,
         kind,
         description: r.description || (kind === 'expense' ? 'Expense' : 'Income'),
         accountId: opts.account.id,
         category,
+        ...(subcategory ? { subcategory } : {}),
       }
     }
     out.push({ tx, duplicate, include: !duplicate && !counterpart, selfTransfer, counterpart, routed: !!rule })
