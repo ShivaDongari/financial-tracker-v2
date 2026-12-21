@@ -132,7 +132,7 @@ export function BillsPage() {
                   <div className="text-xs text-faint">
                     {account.institution ? account.institution + ' · ' : ''}
                     {due.statementCloseDate ? `statement closed ${shortDate(due.statementCloseDate)}` : 'current balance'}
-                    {due.minimumDue != null ? ` · min ${money(due.minimumDue)}` : ''}
+                    {due.minimum != null ? ` · min ${due.minimumEstimated ? '~' : ''}${money(due.minimum)}${due.minimumEstimated ? ' est' : ''}` : ''}
                   </div>
                 </div>
                 <div className="ml-auto flex items-center gap-4">
