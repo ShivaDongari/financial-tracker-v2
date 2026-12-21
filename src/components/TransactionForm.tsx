@@ -4,10 +4,11 @@ import { putTransaction, putAccount, newId } from '../data/repo'
 import { todayISO } from '../lib/format'
 import { accountsMissingTx } from '../calc/balances'
 import { Modal, field, labelCls, btn, btnGhost } from './Modal'
-import { categoryMeta, definedCategories, canonicalCategoryName } from '../lib/categories'
+import { categoryMeta, definedCategories, canonicalCategoryName, subcategoriesFor } from '../lib/categories'
 import { useData } from '../data/DataProvider'
 import { listCounterparties, canonicalCounterparty } from '../lib/counterparties'
 import { customCategoriesInUse } from '../lib/categoryAdmin'
+import { SearchSelect } from './SearchSelect'
 
 export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
   uid: string; accounts: Account[]; existing?: Transaction; prefill?: Partial<Transaction>; onClose: () => void
@@ -46,15 +47,21 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
       : []
     return [...base, ...extra]
   }, [kind, customCats, categoryDefs])
-  // ISS-9: suggest subcategories already used within the chosen category.
+  // ISS-9: subcategory suggestions = the category's defined taxonomy, then any extra ones already
+  // used in the ledger for that category (free-text, so new ones are still allowed).
   const subcatOptions = useMemo(() => {
-    const cat = category.trim().toLowerCase()
+    const cat = category.trim()
     if (!cat) return []
-    const set = new Set<string>()
+    const taxo = subcategoriesFor(cat)
+    const seen = new Set(taxo.map(s => s.toLowerCase()))
+    const used: string[] = []
     for (const t of transactions) {
-      if ((t.category ?? '').toLowerCase() === cat && t.subcategory?.trim()) set.add(t.subcategory.trim())
+      const s = t.subcategory?.trim()
+      if (s && (t.category ?? '').toLowerCase() === cat.toLowerCase() && !seen.has(s.toLowerCase())) {
+        seen.add(s.toLowerCase()); used.push(s)
+      }
     }
-    return [...set].sort()
+    return [...taxo, ...used.sort()]
   }, [transactions, category])
 
   const valid = Number(amount) > 0 && (kind === 'transfer'
@@ -159,33 +166,25 @@ export function TransactionForm({ uid, accounts, existing, prefill, onClose }: {
               </div>
               <div>
                 <label className={labelCls}>Category</label>
-                <input className={field} value={category} onChange={e => setCategory(e.target.value)} placeholder="Pick below or type your own" list="ft-categories" />
-                <datalist id="ft-categories">
-                  {chipCats.map(c => <option key={c.name} value={c.name} />)}
-                </datalist>
+                <SearchSelect
+                  value={category}
+                  onChange={v => { setCategory(v); setSubcategory('') }}
+                  options={chipCats}
+                  allowCustom
+                  placeholder="Search or type your own…"
+                />
               </div>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {chipCats.map(c => {
-                const selected = category.trim().toLowerCase() === c.name.toLowerCase()
-                return (
-                  <button
-                    type="button"
-                    key={c.name}
-                    onClick={() => setCategory(selected ? '' : c.name)}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs transition ${selected ? 'border-accent bg-accent/15 text-accent' : 'border-track text-muted hover:border-accent/50'}`}
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ background: c.color }} />
-                    {c.icon} {c.name}
-                  </button>
-                )
-              })}
             </div>
             {category.trim() && (
               <div>
                 <label className={labelCls}>Subcategory <span className="text-faint">(optional)</span></label>
-                <input className={field} value={subcategory} onChange={e => setSubcategory(e.target.value)} placeholder="e.g. Gas, Coffee, Rent" list="ft-subcats" />
-                <datalist id="ft-subcats">{subcatOptions.map(s => <option key={s} value={s} />)}</datalist>
+                <SearchSelect
+                  value={subcategory}
+                  onChange={setSubcategory}
+                  options={subcatOptions.map(s => ({ name: s }))}
+                  allowCustom
+                  placeholder="Search or add a subcategory…"
+                />
               </div>
             )}
             {kind === 'income' && (
