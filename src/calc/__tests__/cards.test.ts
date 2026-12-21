@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { Account, Transaction, TxKind } from '../../types'
 import { balance } from '../balances'
-import { cardSummary, cardStatementDue, mostRecentDayOnOrBefore, nextDayOnOrAfter, utilizationBand } from '../cards'
+import { cardSummary, cardStatementDue, effectiveMinimum, mostRecentDayOnOrBefore, nextDayOnOrAfter, utilizationBand } from '../cards'
 
 let seq = 0
 const card = (over: Partial<Account> = {}): Account => ({
@@ -126,6 +126,68 @@ describe('cardStatementDue', () => {
     const d = cardStatementDue(cc, [], '2026-06-30')
     expect(d.statement).toBe(0)
     expect(d.status).toBe('none')
+  })
+})
+
+describe('effectiveMinimum', () => {
+  it('stored minimum wins and is marked exact (not estimated)', () => {
+    const cc = card({ id: 'cc', statementDay: 10, minimumDue: 55, openingDate: '2026-06-01' })
+    const m = effectiveMinimum(cc, [], 2000, '2026-06-10')
+    expect(m).toEqual({ value: 55, estimated: false })
+  })
+
+  it('no statement (null / zero / no close) → null', () => {
+    const cc = card({ id: 'cc', statementDay: 10, openingDate: '2026-06-01' })
+    expect(effectiveMinimum(cc, [], null, '2026-06-10')).toBeNull()
+    expect(effectiveMinimum(cc, [], 0, '2026-06-10')).toBeNull()
+    expect(effectiveMinimum(cc, [], 500, null)).toBeNull()
+  })
+
+  it('estimates from the statement: interest+fees this cycle + ~1% of the balance', () => {
+    const cc = card({ id: 'cc', statementDay: 10, openingDate: '2026-06-01' })
+    const txs = [
+      tx('expense', 1000, { accountId: 'cc', date: '2026-06-05', category: 'Shopping' }),       // purchase
+      tx('expense', 50, { accountId: 'cc', date: '2026-06-08', category: 'Fees & charges' }),    // interest this cycle
+    ]
+    // statement close 2026-06-10 → balance 1050; fees/interest in cycle = 50
+    const m = effectiveMinimum(cc, txs, 1050, '2026-06-10')
+    expect(m).toEqual({ value: 60.5, estimated: true }) // round(1050*0.01 + 50)
+  })
+
+  it('floors at $40 when 1% + fees is tiny, and never exceeds the statement', () => {
+    const cc = card({ id: 'cc', statementDay: 10, openingDate: '2026-06-01' })
+    const small = [tx('expense', 200, { accountId: 'cc', date: '2026-06-05' })]
+    expect(effectiveMinimum(cc, small, 200, '2026-06-10')).toEqual({ value: 40, estimated: true })
+    // statement below the floor → capped at the statement
+    const tiny = [tx('expense', 12, { accountId: 'cc', date: '2026-06-05' })]
+    expect(effectiveMinimum(cc, tiny, 12, '2026-06-10')).toEqual({ value: 12, estimated: true })
+  })
+
+  it('ignores interest/fees from a different cycle', () => {
+    const cc = card({ id: 'cc', statementDay: 10, openingDate: '2026-01-01' })
+    const txs = [
+      tx('expense', 1000, { accountId: 'cc', date: '2026-06-05', category: 'Shopping' }),
+      tx('expense', 50, { accountId: 'cc', date: '2026-04-08', category: 'Fees & charges' }), // prior cycle
+    ]
+    // only the ~1% applies (no in-cycle fees) → floor
+    expect(effectiveMinimum(cc, txs, 1050, '2026-06-10')).toEqual({ value: 40, estimated: true })
+  })
+
+  it('surfaces on cardSummary and cardStatementDue (estimate when unset, exact when stored)', () => {
+    const txs = [
+      tx('expense', 1000, { accountId: 'cc', date: '2026-06-05', category: 'Shopping' }),
+      tx('expense', 50, { accountId: 'cc', date: '2026-06-08', category: 'Fees & charges' }),
+    ]
+    const noMin = card({ id: 'cc', statementDay: 10, dueDay: 28, openingDate: '2026-06-01' })
+    const s = cardSummary(noMin, txs, '2026-06-30')
+    expect(s.minimumDue).toBeNull()
+    expect(s.minimum).toBe(60.5)
+    expect(s.minimumEstimated).toBe(true)
+
+    const withMin = card({ id: 'cc', statementDay: 10, dueDay: 28, minimumDue: 55, openingDate: '2026-06-01' })
+    const d = cardStatementDue(withMin, txs, '2026-06-30')
+    expect(d.minimum).toBe(55)
+    expect(d.minimumEstimated).toBe(false)
   })
 })
 

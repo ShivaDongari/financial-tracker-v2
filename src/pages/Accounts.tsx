@@ -167,8 +167,11 @@ function StatementStrip({ due }: { due: ReturnType<typeof cardStatementDue> }) {
       <span className="text-muted">
         Statement <span className="font-semibold tabular-nums text-ink">{money(due.statement)}</span>
       </span>
-      {due.minimumDue != null && (
-        <span className="text-muted">min <span className="font-semibold tabular-nums text-ink">{money(due.minimumDue)}</span></span>
+      {due.minimum != null && (
+        <span className="text-muted" title={due.minimumEstimated ? 'Estimated from the statement — enter the figure off your bill to make it exact' : undefined}>
+          min <span className="font-semibold tabular-nums text-ink">{due.minimumEstimated ? '~' : ''}{money(due.minimum)}</span>
+          {due.minimumEstimated && <span className="text-faint"> est</span>}
+        </span>
       )}
       {due.status === 'paid' && due.paidToward > 0 && (
         <span className="text-faint">paid {money(due.paidToward)}</span>
