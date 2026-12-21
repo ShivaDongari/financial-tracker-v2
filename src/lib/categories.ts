@@ -37,6 +37,45 @@ export const CATEGORIES: Category[] = [
   { name: 'Promotion',      color: '#d4a017', icon: '🏷️', kind: 'income' },
 ]
 
+/**
+ * Suggested subcategories per category (the agreed taxonomy — see local-notes/category-taxonomy.md).
+ * These seed the subcategory dropdown; subcategories remain free-text, so a user can still type a
+ * new one, and subcategories already used in the ledger are merged in alongside these.
+ */
+export const CATEGORY_SUBCATEGORIES: Record<string, string[]> = {
+  'Housing': ['Rent', 'Home repairs & maintenance', 'Furnishings & supplies', 'Moving & storage', 'Property tax / HOA'],
+  'Utilities': ['Internet / Cable', 'Electric', 'Gas (home)', 'Water / Sewer / Trash', 'Mobile / Phone'],
+  'Groceries': ['Supermarket', 'Specialty / Indian grocery', 'Wholesale', 'Bakery / Butcher / Farmers market'],
+  'Food & dining': ['Restaurants', 'Coffee & cafés', 'Fast food', 'Delivery', 'Bars & alcohol', 'Snacks / convenience'],
+  'Vehicle': ['Fuel / Gas', 'Repairs & Maintenance', 'Insurance', 'Parking & Tolls', 'Registration / DMV'],
+  'Transport': ['Public transit', 'Rideshare', 'Long-distance bus / train', 'Bike / scooter'],
+  'Shopping': ['Clothing', 'Household & general', 'Electronics', 'Home improvement', 'Books', 'Beauty'],
+  'Health': ['Pharmacy', 'Doctor / Medical', 'Dental', 'Vision', 'Fitness / Gym', 'Mental health', 'Health insurance'],
+  'Personal care': ['Haircut / Salon', 'Toiletries', 'Spa / Grooming'],
+  'Subscriptions': ['Software / AI', 'Professional', 'Streaming', 'News / media', 'Cloud storage / domains'],
+  'Entertainment': ['Movies / Events', 'Games', 'Hobbies', 'Books / Music'],
+  'Travel': ['Flights', 'Lodging', 'Local transport', 'Car rental', 'Visa / passport', 'Activities'],
+  'Education': ['Tuition', 'Textbooks', 'Online courses', 'Exam / certification', 'Student fees'],
+  'Pets': ['Food & supplies', 'Vet', 'Grooming / Boarding', 'Pet insurance'],
+  'Gifts & Donations': ['Gifts', 'Charity', 'Religious / temple'],
+  'Remittance': ['Family support', 'Transfer fees'],
+  'Immigration & Legal': ['Visa / SEVIS fees', 'Attorney / legal', 'Notary / documents'],
+  'Taxes': ['Tax payment', 'Tax prep'],
+  'Fees & charges': ['Interest / APR', 'Loan fees', 'Bank / card fees', 'Foreign transaction fee', 'ATM / Late / Wire fee'],
+  'Cash & ATM': ['ATM withdrawal', 'Cash'],
+  'Income': ['Salary / Payroll', 'Freelance / side income', 'Dividends / interest', 'Transfers from friends', 'Gift received'],
+  'Refund': ['Purchase refund', 'Rewards / cashback', 'Reimbursement', 'Chargeback', 'Tax refund'],
+  'Promotion': ['Sign-up bonus', 'Cashback offer'],
+}
+
+/** The suggested subcategories for a category (case-insensitive); [] when none are defined. */
+export function subcategoriesFor(category?: string): string[] {
+  if (!category) return []
+  const key = category.trim().toLowerCase()
+  const match = Object.keys(CATEGORY_SUBCATEGORIES).find(k => k.toLowerCase() === key)
+  return match ? CATEGORY_SUBCATEGORIES[match] : []
+}
+
 const BY_NAME = new Map(CATEGORIES.map(c => [c.name.toLowerCase(), c]))
 const PALETTE = ['#6a6eb3', '#2aa77f', '#4c8dd0', '#c25b86', '#d78a3a', '#9b6fd0', '#3aa0c2', '#a06a9a', '#e0a73a', '#5f74c4']
 
