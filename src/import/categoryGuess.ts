@@ -3,7 +3,9 @@
 // First match wins; returns undefined when nothing matches.
 
 const RULES: [RegExp, string][] = [
-  [/\b(UBER|LYFT|SHELL|CHEVRON|EXXON|MOBIL|ARCO|BP|PARKING|METRO|TRANSIT|TOLL|DMV)\b/i, 'Transport'],
+  // Fuel & car upkeep → Vehicle (listed before Transport so fuel/auto wins over a transit match).
+  [/\b(SHELL|CHEVRON|EXXON|MOBIL|ARCO|BP|CITGO|SUNOCO|SPEEDWAY|MARATHON|VALERO|FUEL|FIRESTONE|JIFFY\s?LUBE|MIDAS|PEP\s?BOYS|AUTOZONE|VALVOLINE|CAR\s?WASH|DMV)\b/i, 'Vehicle'],
+  [/\b(UBER|LYFT|PARKING|METRO|TRANSIT|TOLL|VENTRA|AMTRAK|GREYHOUND)\b/i, 'Transport'],
   [/\b(TRADER JOE|WHOLE FOODS|SAFEWAY|KROGER|COSTCO|ALDI|SPROUTS|H-?MART|PATEL|GROCER|SUPERMARKET)\b/i, 'Groceries'],
   [/\b(STARBUCKS|MCDONALD|CHIPOTLE|DOORDASH|UBER\s?EATS|GRUBHUB|RESTAURANT|CAFE|COFFEE|PIZZA|TACO|SUBWAY|DUNKIN|PANERA|DELI)\b/i, 'Food & dining'],
   [/\b(AMAZON|AMZN|TARGET|BEST BUY|WALMART|EBAY|ETSY|IKEA|MACY|NORDSTROM)\b/i, 'Shopping'],
@@ -31,11 +33,13 @@ export function guessCategory(description: string): string | undefined {
  * to keyword guessing. First-party labels only — no personal data involved.
  */
 const BANK_CATEGORY_MAP: Record<string, string> = {
-  'automotive': 'Transport',
-  'gas': 'Transport',
-  'gasoline': 'Transport',
-  'fuel': 'Transport',
-  'auto & transport': 'Transport',
+  // Fuel & car upkeep → Vehicle (the taxonomy's car-cost bucket); transit/rideshare stays Transport.
+  'automotive': 'Vehicle',
+  'gas': 'Vehicle',
+  'gasoline': 'Vehicle',
+  'gas stations': 'Vehicle',
+  'fuel': 'Vehicle',
+  'auto & transport': 'Vehicle',
   'travel': 'Travel',
   'food & drink': 'Food & dining',
   'food & dining': 'Food & dining',
@@ -60,8 +64,13 @@ const BANK_CATEGORY_MAP: Record<string, string> = {
   'miscellaneous': 'Other',
   // ISS-20 follow-up: unambiguous spending labels seen from BMO/Discover/Capital One/Zolve
   // that the base map missed. Capital One uses a slash form for these two.
-  'gas/automotive': 'Transport',
+  'gas/automotive': 'Vehicle',
   'internet': 'Utilities',
+  // Discover's own category labels (exact strings to be confirmed from a live Discover sync).
+  'warehouse clubs': 'Groceries',
+  'department stores': 'Shopping',
+  'medical': 'Health',
+  'medical services': 'Health',
   // Deliberately NOT mapped — so they fall through to keyword guessing instead:
   //  • catch-all / ambiguous labels (Discover "Services", "Travel/ Entertainment"; Capital One
   //    "Other Services") — a bank label is TRUSTED over the merchant keyword, so forcing a vague
