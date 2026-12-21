@@ -7,6 +7,7 @@ import {
 } from '../import/candidates'
 import { parseStatementText, statementLinesToRows } from '../import/statementText'
 import { bankSyncToRows, BankSyncTx } from '../import/bankSync'
+import { buildMerchantIndex } from '../import/learned'
 import { accountsMissingTx } from '../calc/balances'
 import { money, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
@@ -25,6 +26,8 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, seed, 
   const fromExtension = !!seed?.length
   const { transactions } = useData()
   const counterpartyOptions = useMemo(() => listCounterparties(transactions).map(s => s.name), [transactions])
+  // Tier 1: learn each merchant's category from the user's own past categorizations.
+  const learnedIndex = useMemo(() => buildMerchantIndex(transactions), [transactions])
   const [source, setSource] = useState<Source>('file')
   const [fileName, setFileName] = useState('')
   const [text, setText] = useState<string | null>(fromExtension ? '(extension)' : null)
@@ -146,8 +149,9 @@ export function ImportModal({ uid, accounts, existing, existingTransfers, seed, 
       selfNames: selfNamesArr, selfCounterpartId,
       existingTransfers, routingRules,
       existingCounterparties: counterpartyOptions,
+      learned: learnedIndex,
     })
-  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId, existingTransfers, routingRules, counterpartyOptions])
+  }, [rawRows, account, existing, batchId, selfNamesArr, selfCounterpartId, existingTransfers, routingRules, counterpartyOptions, learnedIndex])
 
   const included = (c: Candidate) => overrides[c.tx.id] ?? c.include
   const newCount = candidates.filter(c => !c.duplicate && !c.counterpart).length
