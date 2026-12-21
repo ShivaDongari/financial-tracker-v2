@@ -89,6 +89,31 @@ export function balanceByCounterparty(account: Account, txs: Transaction[]): { c
     .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
 }
 
+/**
+ * ISS-6 rollup: each person's NET across EVERY people-breakdown account (loan / receivable /
+ * settlement), combined into one balance. Positive = THEY owe you; negative = YOU owe them.
+ * Account-type sign is normalized: on a receivable/settlement a positive effect already means
+ * "they owe you"; on a loan (a debt) a positive balance means "you owe", so its sign is flipped.
+ * So the same person is netted across accounts (owe them on Borrowed, they owe you on Lent).
+ * Archived accounts and '(unspecified)' legs are dropped. Non-zero nets, largest magnitude first.
+ */
+export function peopleBalances(accounts: Account[], txs: Transaction[]): { counterparty: string; amount: number }[] {
+  const map = new Map<string, number>()
+  for (const a of accounts) {
+    if (a.archived) continue
+    if (!(a.type === 'loan' || a.type === 'receivable' || a.type === 'settlement')) continue
+    const sign = isDebt(a.type) ? -1 : 1
+    for (const { counterparty, amount } of balanceByCounterparty(a, txs)) {
+      if (counterparty === '(unspecified)') continue
+      map.set(counterparty, round((map.get(counterparty) ?? 0) + sign * amount))
+    }
+  }
+  return [...map.entries()]
+    .map(([counterparty, amount]) => ({ counterparty, amount }))
+    .filter(x => x.amount !== 0)
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+}
+
 /** Net worth = Σ asset balances − Σ debt balances. Receivables count as assets. */
 export function netWorth(accounts: Account[], txs: Transaction[]): number {
   let assets = 0

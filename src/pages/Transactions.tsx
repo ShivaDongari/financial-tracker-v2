@@ -128,7 +128,7 @@ export function TransactionsPage() {
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
       {editing && <TransactionForm uid={uid} accounts={accounts} existing={editing} onClose={() => setEditing(null)} />}
       {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} existingTransfers={existingTransfers} seed={bankSyncSeed} onClose={() => { setImporting(false); setBankSyncSeed(null) }} />}
-      {managingPeople && <CounterpartiesModal uid={uid} transactions={transactions} onClose={() => setManagingPeople(false)} />}
+      {managingPeople && <CounterpartiesModal uid={uid} accounts={accounts} transactions={transactions} onClose={() => setManagingPeople(false)} />}
       {managingCats && <CategoriesModal uid={uid} transactions={transactions} onClose={() => setManagingCats(false)} />}
     </div>
   )
