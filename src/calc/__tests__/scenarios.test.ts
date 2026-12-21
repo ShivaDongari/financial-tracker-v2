@@ -10,6 +10,7 @@ import {
   netWorthAsOf,
   accountsMissingTx,
   balanceByCounterparty,
+  peopleBalances,
   incomeSplit,
   spendingBySubcategory,
 } from '../balances'
@@ -325,5 +326,42 @@ describe('ISS-6 — settle-up (shared pool) account, not a loan', () => {
       { counterparty: 'Alex', amount: -100 },   // you owe
     ])
     expect(balance(shared, txs)).toBe(650)
+  })
+})
+
+describe('ISS-6 rollup — peopleBalances across accounts', () => {
+  it('rolls each person up; positive = they owe you, negative = you owe them', () => {
+    const borrowed = acc('loan', 0, { id: 'b', openingDate: '2026-01-01' })
+    const lent = acc('receivable', 0, { id: 'l', openingDate: '2026-01-01' })
+    const shared = acc('settlement', 0, { id: 's', openingDate: '2026-01-01' })
+    const txs = [
+      tx('transfer', 1665, { fromAccountId: 'b', toAccountId: 'chk', counterparty: 'Acme Corp', date: '2026-02-01' }), // you borrowed
+      tx('transfer', 600, { fromAccountId: 'chk', toAccountId: 's', counterparty: 'Jordan Lee', date: '2026-02-02' }), // you fronted shared cost
+      tx('transfer', 200, { fromAccountId: 'chk', toAccountId: 'l', counterparty: 'Riley Quinn', date: '2026-02-03' }),// you lent
+    ]
+    expect(peopleBalances([borrowed, lent, shared], txs)).toEqual([
+      { counterparty: 'Acme Corp', amount: -1665 },  // you owe
+      { counterparty: 'Jordan Lee', amount: 600 },    // owes you
+      { counterparty: 'Riley Quinn', amount: 200 },   // owes you
+    ])
+  })
+
+  it('nets one person across a loan + a receivable, drops net-zero, unspecified and archived', () => {
+    const borrowed = acc('loan', 0, { id: 'b', openingDate: '2026-01-01' })
+    const lent = acc('receivable', 0, { id: 'l', openingDate: '2026-01-01' })
+    const archivedShared = acc('settlement', 0, { id: 's', openingDate: '2026-01-01', archived: true })
+    const txs = [
+      tx('transfer', 500, { fromAccountId: 'b', toAccountId: 'chk', counterparty: 'Sam', date: '2026-02-01' }), // you owe Sam 500
+      tx('transfer', 500, { fromAccountId: 'chk', toAccountId: 'l', counterparty: 'Sam', date: '2026-02-02' }), // Sam owes you 500 → nets 0
+      tx('transfer', 80, { fromAccountId: 'chk', toAccountId: 'l', date: '2026-02-03' }),                        // no counterparty → dropped
+      tx('transfer', 999, { fromAccountId: 'chk', toAccountId: 's', counterparty: 'Ghost', date: '2026-02-04' }), // archived account → ignored
+    ]
+    expect(peopleBalances([borrowed, lent, archivedShared], txs)).toEqual([])
+  })
+
+  it('ignores non-people accounts (checking/card) even if a leg carries a counterparty', () => {
+    const checking = acc('checking', 1000, { id: 'chk', openingDate: '2026-01-01' })
+    const txs = [tx('expense', 40, { accountId: 'chk', counterparty: 'Barista', date: '2026-02-01' })]
+    expect(peopleBalances([checking], txs)).toEqual([])
   })
 })
