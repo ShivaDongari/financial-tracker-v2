@@ -4,7 +4,7 @@ import { RecurringBill } from '../types'
 import { billStatus, DueStatus } from '../calc/dues'
 import { cardStatementDue } from '../calc/cards'
 import { detectRecurring, RecurringCandidate } from '../calc/recurring'
-import { removeRecurring } from '../data/repo'
+import { putRecurring, removeRecurring } from '../data/repo'
 import { money, shortDate, todayISO } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { BillForm } from '../components/BillForm'
@@ -18,6 +18,14 @@ export function BillsPage() {
   const [detail, setDetail] = useState<RecurringBill | null>(null)
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const today = todayISO()
+  const thisMonth = today.slice(0, 7)
+
+  // Toggle "no bill this month" (e.g. a free/waived month) for the current month.
+  function toggleSkipThisMonth(b: RecurringBill) {
+    const cur = b.skipMonths ?? []
+    const next = cur.includes(thisMonth) ? cur.filter(m => m !== thisMonth) : [...cur, thisMonth]
+    putRecurring(uid, { ...b, skipMonths: next })
+  }
 
   const rows = useMemo(
     () => recurring
@@ -106,6 +114,11 @@ export function BillsPage() {
                   </div>
                   <StatusChip status={st.status} dueDate={st.dueDate} />
                   <div className="flex items-center gap-3">
+                    {st.status === 'skipped' ? (
+                      <button onClick={() => toggleSkipThisMonth(b)} className="text-xs text-muted hover:text-ink" title="Treat this month as due again">Unskip</button>
+                    ) : st.status !== 'paid' && (
+                      <button onClick={() => toggleSkipThisMonth(b)} className="text-xs text-muted hover:text-ink" title="No bill this month (e.g. a free or waived month)">Skip month</button>
+                    )}
                     <button onClick={() => setEditing(b)} className="text-xs text-muted hover:text-ink">Edit</button>
                     <button onClick={() => { if (confirm(`Delete bill "${b.name}"?`)) removeRecurring(uid, b.id) }} className="text-xs text-neg hover:opacity-80">Delete</button>
                   </div>
@@ -182,6 +195,7 @@ function StatusChip({ status, dueDate }: { status: DueStatus; dueDate: string })
     paid: { cls: 'badge-up', label: 'Paid' },
     upcoming: { cls: 'chip-tag', label: `Due ${shortDate(dueDate)}` },
     overdue: { cls: 'badge-down', label: `Overdue ${shortDate(dueDate)}` },
+    skipped: { cls: 'chip-tag opacity-70', label: 'Skipped' },
   }[status]
   return <span className={`badge ${map.cls} w-[108px] justify-center`}>{map.label}</span>
 }

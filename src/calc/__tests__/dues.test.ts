@@ -28,11 +28,43 @@ describe('matchesBill', () => {
   it('matches on keyword + account + month', () => {
     expect(matchesBill(b, tx('expense', 15.99, { accountId: 'chk', description: 'NETFLIX.COM', date: '2026-12-13' }), '2026-12')).toBe(true)
   })
-  it('rejects wrong account, wrong month, transfers, non-matching text', () => {
+  it('rejects wrong account, wrong month, non-matching text, and a transfer OUT of a different account', () => {
     expect(matchesBill(b, tx('expense', 15.99, { accountId: 'other', description: 'NETFLIX', date: '2026-12-13' }), '2026-12')).toBe(false)
     expect(matchesBill(b, tx('expense', 15.99, { accountId: 'chk', description: 'NETFLIX', date: '2026-11-13' }), '2026-12')).toBe(false)
-    expect(matchesBill(b, tx('transfer', 15.99, { fromAccountId: 'chk', description: 'NETFLIX', date: '2026-12-13' }), '2026-12')).toBe(false)
     expect(matchesBill(b, tx('expense', 15.99, { accountId: 'chk', description: 'HULU', date: '2026-12-13' }), '2026-12')).toBe(false)
+    // transfer counts only when money LEFT the bill's account; a transfer from elsewhere doesn't
+    expect(matchesBill(b, tx('transfer', 15.99, { fromAccountId: 'other', toAccountId: 'chk', description: 'NETFLIX', date: '2026-12-13' }), '2026-12')).toBe(false)
+  })
+
+  it('a transfer OUT of the bill account pays the bill (e.g. a loan/tuition payment)', () => {
+    const loanBill = bill({ accountId: 'chk', matchText: 'WEB RMS 800-932-2851 COLLECTION', amount: 175 })
+    const pay = tx('transfer', 175, { fromAccountId: 'chk', toAccountId: 'tuition', description: 'WEB RMS 800-932-2851 COLLECTION', date: '2026-12-16' })
+    expect(matchesBill(loanBill, pay, '2026-12')).toBe(true)
+    expect(billStatus(loanBill, [pay], '2026-12-21').status).toBe('paid')
+  })
+})
+
+describe('skip / waive a month', () => {
+  const b = bill({ accountId: 'chk', matchText: 'PF SCHAUMBURG', dayOfMonth: 17, amount: 25.05 })
+  it('a skipped month is not overdue, and drops out of upcomingDues', () => {
+    const skipped = { ...b, skipMonths: ['2026-12'] }
+    // without the skip it would be overdue on the 21st (due day 17, no payment)
+    expect(billStatus(b, [], '2026-12-21').status).toBe('overdue')
+    expect(billStatus(skipped, [], '2026-12-21').status).toBe('skipped')
+    expect(upcomingDues([skipped], [], [], '2026-12-21').some(d => d.id === skipped.id)).toBe(false)
+  })
+  it('a real payment still wins over a skip', () => {
+    const skipped = { ...b, skipMonths: ['2026-12'] }
+    const pay = tx('expense', 25.05, { accountId: 'chk', description: 'PF SCHAUMBURG IL', date: '2026-12-17' })
+    expect(billStatus(skipped, [pay], '2026-12-21').status).toBe('paid')
+  })
+  it("billHistory marks the month skipped, not missed", () => {
+    const skipped = { ...b, skipMonths: ['2026-12'] }
+    const h = billHistory(skipped, [], '2026-12-21')
+    const dec = h.months.find(m => m.ym === '2026-12')!
+    expect(dec.skipped).toBe(true)
+    expect(dec.missed).toBe(false)
+    expect(h.missedCount).toBe(0)
   })
 })
 
