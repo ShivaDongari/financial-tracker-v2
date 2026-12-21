@@ -39,6 +39,8 @@ export function BillDetailModal({ bill, transactions, accountName, onClose }: {
               </span>
             ) : mo.upcoming ? (
               <span className="text-[12px] text-faint">upcoming · due {shortDate(mo.dueDate)}</span>
+            ) : mo.skipped ? (
+              <span className="text-[12px] text-faint">skipped · no bill</span>
             ) : (
               <span className="text-[12px] font-medium text-neg">missed</span>
             )}

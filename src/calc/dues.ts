@@ -25,13 +25,18 @@ export function addDaysISO(iso: string, days: number): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
 }
 
-/** Does a transaction satisfy a bill rule, ignoring the month? (keyword + account, not a transfer) */
+/**
+ * Does a transaction satisfy a bill rule, ignoring the month? (keyword + account)
+ * A transfer counts when the money LEFT the bill's account — e.g. a loan or tuition payment
+ * booked as checking → loan. An expense/income must hit the bill's account directly.
+ */
 export function matchesBillRule(bill: RecurringBill, tx: Transaction): boolean {
-  if (tx.kind === 'transfer') return false
-  if (bill.accountId && tx.accountId !== bill.accountId) return false
   const text = bill.matchText.trim().toLowerCase()
   if (!text) return false
-  return (tx.description ?? '').toLowerCase().includes(text)
+  if (!(tx.description ?? '').toLowerCase().includes(text)) return false
+  if (!bill.accountId) return true
+  if (tx.kind === 'transfer') return tx.fromAccountId === bill.accountId
+  return tx.accountId === bill.accountId
 }
 
 /** Does a transaction satisfy a bill rule for month `ym`? (keyword + account + month) */
@@ -39,7 +44,7 @@ export function matchesBill(bill: RecurringBill, tx: Transaction, ym: string): b
   return monthOf(tx.date) === ym && matchesBillRule(bill, tx)
 }
 
-export type DueStatus = 'paid' | 'upcoming' | 'overdue'
+export type DueStatus = 'paid' | 'upcoming' | 'overdue' | 'skipped'
 
 export interface BillStatus {
   bill: RecurringBill
@@ -55,7 +60,8 @@ export function billStatus(bill: RecurringBill, txs: Transaction[], asOf: string
   const ym = monthOf(asOf)
   const dueDate = clampDayISO(ym, bill.dayOfMonth)
   const matched = txs.find(t => matchesBill(bill, t, ym))
-  const status: DueStatus = matched ? 'paid' : dueDate < asOf ? 'overdue' : 'upcoming'
+  const skipped = !matched && (bill.skipMonths ?? []).includes(ym)
+  const status: DueStatus = matched ? 'paid' : skipped ? 'skipped' : dueDate < asOf ? 'overdue' : 'upcoming'
   const amountDiffers = matched ? Math.abs(matched.amount - bill.amount) > bill.amount * AMOUNT_TOLERANCE : false
   return { bill, dueDate, status, expected: bill.amount, matched, amountDiffers }
 }
@@ -87,7 +93,7 @@ export function upcomingDues(
   for (const bill of bills) {
     if (bill.active === false) continue
     const st = billStatus(bill, txs, asOf)
-    if (st.status === 'paid') continue
+    if (st.status === 'paid' || st.status === 'skipped') continue
     if (st.status === 'upcoming' && st.dueDate > horizon) continue
     items.push({ id: bill.id, kind: 'bill', label: bill.name, sublabel: bill.category, date: st.dueDate, amount: bill.amount, status: st.status })
   }
@@ -115,10 +121,12 @@ export interface BillMonth {
   amount?: number
   /** Paid, but >15% off the expected figure. */
   amountDiffers: boolean
-  /** Due date has passed with no match. */
+  /** Due date has passed with no match (and not waived). */
   missed: boolean
   /** Due date is still in the future. */
   upcoming: boolean
+  /** Month was waived/skipped (no bill that month). */
+  skipped: boolean
 }
 
 export interface BillHistory {
@@ -156,9 +164,10 @@ export function billHistory(bill: RecurringBill, txs: Transaction[], asOf: strin
     const matched = matches.find(t => monthOf(t.date) === ym)
     const amountDiffers = matched ? Math.abs(matched.amount - bill.amount) > bill.amount * AMOUNT_TOLERANCE : false
     const future = dueDate > asOf
+    const skipped = !matched && (bill.skipMonths ?? []).includes(ym)
     return {
       ym, dueDate, matched, paid: !!matched, amount: matched?.amount,
-      amountDiffers, missed: !matched && !future, upcoming: !matched && future,
+      amountDiffers, missed: !matched && !future && !skipped, upcoming: !matched && future, skipped,
     }
   })
 

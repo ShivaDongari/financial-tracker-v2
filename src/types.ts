@@ -53,6 +53,8 @@ export interface RecurringBill {
   category?: string
   /** false = paused (kept but not surfaced in "due soon"). */
   active?: boolean
+  /** Months ('YYYY-MM') with no bill due — e.g. a free/waived month. Not flagged overdue. */
+  skipMonths?: string[]
   createdAt: string
 }
 
