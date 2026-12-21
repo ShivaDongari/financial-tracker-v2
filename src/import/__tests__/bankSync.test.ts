@@ -101,6 +101,19 @@ describe('mapBankCategory — bank taxonomy → FinTracker category', () => {
     expect(mapBankCategory('Medical Services')).toBe('Health')
   })
 
+  it("maps Capital One's own labels (confirmed from the activity page)", () => {
+    expect(mapBankCategory('Gas/Automotive')).toBe('Vehicle')
+    expect(mapBankCategory('Dining')).toBe('Food & dining')
+    expect(mapBankCategory('Grocery')).toBe('Groceries')
+    expect(mapBankCategory('Merchandise')).toBe('Shopping')
+    expect(mapBankCategory('Fee')).toBe('Fees & charges')
+    expect(mapBankCategory('Car Rental')).toBe('Travel')
+    // "Other Travel" lumps transit with travel — left unmapped so the keyword decides.
+    expect(mapBankCategory('Other Travel')).toBeUndefined()
+    expect(mapBankCategory('Other')).toBeUndefined()
+    expect(mapBankCategory('Payment')).toBeUndefined()
+  })
+
   it('leaves vague, payment and transfer labels unmapped (so keyword guessing can win)', () => {
     // catch-all / ambiguous → fall through to the merchant keyword, which is usually more precise
     expect(mapBankCategory('Services')).toBeUndefined()
@@ -146,5 +159,17 @@ describe('bank category flows through import (the two-Walmart case)', () => {
     let n = 0
     const cands = buildCandidates(rows, { account: acct, batchId: 'b1', existing: new Set(), newId: () => `id${++n}` })
     expect(cands[0].tx.category).toBe('Shopping') // the old behavior, unchanged
+  })
+
+  it('splits Capital One "Other Travel" by merchant (transit vs. real travel)', () => {
+    // The bank lumps both under one label; leaving it unmapped lets buildCandidates' keyword decide.
+    const rows = bankSyncToRows([
+      { date: '2026-01-10', description: 'VENTRA MOBILE', amount: 2.25, type: 'expense', bankCategory: 'Other Travel' },
+      { date: '2026-01-11', description: 'Airbnb', amount: 120, type: 'expense', bankCategory: 'Other Travel' },
+    ])
+    let n = 0
+    const cands = buildCandidates(rows, { account: acct, batchId: 'b1', existing: new Set(), newId: () => `id${++n}` })
+    expect(cands[0].tx.category).toBe('Transport')
+    expect(cands[1].tx.category).toBe('Travel')
   })
 })

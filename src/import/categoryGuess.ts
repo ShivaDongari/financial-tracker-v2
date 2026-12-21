@@ -66,12 +66,20 @@ const BANK_CATEGORY_MAP: Record<string, string> = {
   // that the base map missed. Capital One uses a slash form for these two.
   'gas/automotive': 'Vehicle',
   'internet': 'Utilities',
-  // Discover's own category labels (exact strings to be confirmed from a live Discover sync).
+  // Discover's own category labels (for a real Discover card).
   'warehouse clubs': 'Groceries',
   'department stores': 'Shopping',
   'medical': 'Health',
   'medical services': 'Health',
+  // Capital One's own labels (confirmed from the activity page; 'dining', 'merchandise' and
+  // 'gas/automotive' are already covered above).
+  'grocery': 'Groceries',
+  'fee': 'Fees & charges',
+  'car rental': 'Travel',
   // Deliberately NOT mapped — so they fall through to keyword guessing instead:
+  //  • Capital One "Other Travel" — it lumps transit (Ventra) in with Airbnb/hotels, so trusting it
+  //    would force Ventra into Travel; unmapped, the keyword routes it (Ventra → Transport,
+  //    Airbnb → Travel). "Other" is a catch-all.
   //  • catch-all / ambiguous labels (Discover "Services", "Travel/ Entertainment"; Capital One
   //    "Other Services") — a bank label is TRUSTED over the merchant keyword, so forcing a vague
   //    bucket here would override a more precise keyword match (e.g. NETFLIX → Subscriptions).
