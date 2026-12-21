@@ -26,6 +26,7 @@ export const CATEGORIES: Category[] = [
   { name: 'Travel',         color: '#3aa0c2', icon: '✈️', kind: 'spending' },
   { name: 'Education',      color: '#5f74c4', icon: '📚', kind: 'spending' },
   { name: 'Gifts & Donations',   color: '#d9683f', icon: '🎁', kind: 'spending' },
+  { name: 'Remittance',          color: '#3f9d94', icon: '🌐', kind: 'spending' },
   { name: 'Immigration & Legal', color: '#42689e', icon: '🛂', kind: 'spending' },
   { name: 'Taxes',          color: '#9a8f4e', icon: '🧾', kind: 'spending' },
   { name: 'Fees & charges', color: '#a06a9a', icon: '💳', kind: 'spending' },
@@ -33,6 +34,7 @@ export const CATEGORIES: Category[] = [
   { name: 'Other',          color: '#8a8da8', icon: '•',  kind: 'spending' },
   { name: 'Income',         color: '#2aa77f', icon: '💰', kind: 'income' },
   { name: 'Refund',         color: '#3bb6a0', icon: '↩️', kind: 'income' },
+  { name: 'Promotion',      color: '#d4a017', icon: '🏷️', kind: 'income' },
 ]
 
 const BY_NAME = new Map(CATEGORIES.map(c => [c.name.toLowerCase(), c]))
