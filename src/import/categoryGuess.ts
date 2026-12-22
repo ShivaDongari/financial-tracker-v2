@@ -87,6 +87,28 @@ const BANK_CATEGORY_MAP: Record<string, string> = {
   //    Credits"; Capital One "Payment/Credit"; Zolve "TRANSFER") — not spending categories at all.
 }
 
+/**
+ * Fallback for bank labels the exact map misses: match a keyword WITHIN the label. Some portals
+ * (e.g. Zolve) use long MCC-style category names — "GROCERY STORES", "FAST FOOD RESTAURANTS",
+ * "PET SHOPS, PET FOODS", "AUTOMATED FUEL DISPENSERS" — and sometimes truncate them, so an exact
+ * match is brittle. First match wins; ordered so a more specific bucket wins over a broader one
+ * that shares a word ("PET FOODS" must resolve to Pets, not Food). First-party labels only.
+ */
+const BANK_CATEGORY_KEYWORDS: [RegExp, string][] = [
+  [/\bpet\b|pet shop|pet food|pet store|veterinar/, 'Pets'],
+  [/grocer|supermarket|warehouse club/, 'Groceries'],
+  [/restaurant|fast food|eating place|\bdining\b|bakery|coffee|\bcafe\b|caterer/, 'Food & dining'],
+  [/fuel|service station|gas station|automotive|auto parts|car wash|\bparking\b|\btoll/, 'Vehicle'],
+  [/pharmac|drug store|\bmedical\b|hospital|dental|\bvision\b|\bdoctor|health/, 'Health'],
+  [/airline|\bhotel\b|lodging|travel agenc|car rental|cruise|\bairport/, 'Travel'],
+  [/software|digital goods|subscription|streaming/, 'Subscriptions'],
+  [/utilit|\belectric|water util|\bsewer|cable|telecom|internet service/, 'Utilities'],
+  [/department store|clothing|apparel|footwear|\bshoe|cosmetic|jewelr|book store|electronics|hardware store|furniture|discount store|variety store|merchandise|\bretail/, 'Shopping'],
+  [/education|\bschool|college|university|tuition/, 'Education'],
+  [/entertain|theater|theatre|cinema|amusement|recreation/, 'Entertainment'],
+  [/finance charge|interest charge|service charge|\bfee/, 'Fees & charges'],
+]
+
 /** Normalize a bank label: lowercase, collapse spaces, unify "and" → "&". */
 function normBankCategory(raw: string): string {
   return raw.trim().toLowerCase().replace(/\s+/g, ' ').replace(/\band\b/g, '&').replace(/\s*&\s*/g, ' & ')
@@ -94,5 +116,13 @@ function normBankCategory(raw: string): string {
 
 export function mapBankCategory(raw?: string): string | undefined {
   if (!raw) return undefined
-  return BANK_CATEGORY_MAP[normBankCategory(raw)]
+  const norm = normBankCategory(raw)
+  const exact = BANK_CATEGORY_MAP[norm]
+  if (exact) return exact
+  // Leave deliberately-vague labels unmapped so a precise merchant keyword can win: catch-alls
+  // ("Other …"), slash-joined combos ("Travel/ Entertainment"), and payment/credit/transfer labels.
+  // Without this the keyword fallback below would grab e.g. "entertainment" out of a combined label.
+  if (/^other\b|\/|payment|credit|transfer|^services$/.test(norm)) return undefined
+  for (const [re, cat] of BANK_CATEGORY_KEYWORDS) if (re.test(norm)) return cat
+  return undefined
 }
