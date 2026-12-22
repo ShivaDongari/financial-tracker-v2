@@ -130,6 +130,16 @@ describe('mapBankCategory — bank taxonomy → FinTracker category', () => {
     expect(mapBankCategory('')).toBeUndefined()
     expect(mapBankCategory(undefined)).toBeUndefined()
   })
+
+  it('maps Zolve MCC-style labels via the keyword fallback (incl. truncated ones)', () => {
+    expect(mapBankCategory('GROCERY STORES')).toBe('Groceries')
+    expect(mapBankCategory('FAST FOOD RESTAURANTS')).toBe('Food & dining')
+    expect(mapBankCategory('RESTAURANT')).toBe('Food & dining')
+    expect(mapBankCategory('PET SHOPS, PET FOODS')).toBe('Pets') // Pets wins over the "food" in the label
+    expect(mapBankCategory('AUTOMATED FUEL DISPENSERS')).toBe('Vehicle')
+    expect(mapBankCategory('COMPUTER SOFTWARE')).toBe('Subscriptions')
+    expect(mapBankCategory('PET SHOPS, PET FO')).toBe('Pets')   // truncated label still resolves
+  })
 })
 
 describe('bank category flows through import (the two-Walmart case)', () => {
