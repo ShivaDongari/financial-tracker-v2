@@ -108,3 +108,13 @@ export interface Transaction {
   importBatchId?: string
   createdAt: string
 }
+
+/**
+ * A soft-deleted transaction, held in a separate `v2_trash` collection so it can never leak into
+ * balances or any derived calc. Kept for 3 days (TRASH_RETENTION_DAYS) then auto-purged client-side;
+ * can be restored (moved back to the ledger) or permanently deleted before then.
+ */
+export interface TrashedTransaction extends Transaction {
+  /** ISO datetime the row was moved to trash. */
+  deletedAt: string
+}

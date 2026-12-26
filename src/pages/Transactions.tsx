@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { Transaction, TxKind } from '../types'
-import { removeTransaction, removeTransactions } from '../data/repo'
+import { trashTransactions, TRASH_RETENTION_DAYS } from '../data/repo'
 import { money, monthOf, monthLabel, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { TransactionForm } from '../components/TransactionForm'
@@ -9,11 +9,13 @@ import { ImportModal } from '../components/ImportModal'
 import { consumeBankSync, BankSyncTx } from '../import/bankSync'
 import { CounterpartiesModal } from '../components/CounterpartiesModal'
 import { CategoriesModal } from '../components/CategoriesModal'
+import { TrashModal } from '../components/TrashModal'
 
 export function TransactionsPage() {
-  const { uid, accounts, transactions, accountsById } = useData()
+  const { uid, accounts, transactions, accountsById, trash } = useData()
   const [adding, setAdding] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [showTrash, setShowTrash] = useState(false)
   // ISS-18: a FinTracker Sync extension payload (captured at startup) opens the importer seeded.
   const [bankSyncSeed, setBankSyncSeed] = useState<BankSyncTx[] | null>(null)
   const [managingPeople, setManagingPeople] = useState(false)
@@ -67,12 +69,12 @@ export function TransactionsPage() {
   const toggleOne = (id: string) =>
     setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
   const bulkDelete = async () => {
-    const ids = [...selected]
-    if (ids.length === 0) return
-    if (!confirm(`Delete ${ids.length} transaction${ids.length > 1 ? 's' : ''}? This can't be undone.`)) return
+    const rows = filtered.filter(t => selected.has(t.id))
+    if (rows.length === 0) return
+    if (!confirm(`Move ${rows.length} transaction${rows.length > 1 ? 's' : ''} to trash? You can restore within ${TRASH_RETENTION_DAYS} days.`)) return
     setDeleting(true)
     try {
-      await removeTransactions(uid, ids)
+      await trashTransactions(uid, rows)
       setSelected(new Set())
     } finally {
       setDeleting(false)
@@ -89,6 +91,7 @@ export function TransactionsPage() {
         <div className="flex items-center gap-2">
           <button className="btn-ghost" onClick={() => setManagingCats(true)}>Categories</button>
           <button className="btn-ghost" onClick={() => setManagingPeople(true)}>People</button>
+          <button className="btn-ghost" onClick={() => setShowTrash(true)}>Trash{trash.length ? ` (${trash.length})` : ''}</button>
           <button className="btn-ghost" onClick={() => setImporting(true)}>Import</button>
           <button className="btn" onClick={() => setAdding(true)}>+ Add transaction</button>
         </div>
@@ -174,7 +177,7 @@ export function TransactionsPage() {
                 <td className="px-3 py-2.5 text-muted">{t.kind === 'transfer' ? `${label(t.fromAccountId)} → ${label(t.toAccountId)}` : label(t.accountId)}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-right">
                   <button onClick={() => setEditing(t)} className="text-xs text-muted hover:text-ink">Edit</button>
-                  <button onClick={() => { if (confirm('Delete this transaction?')) removeTransaction(uid, t.id) }} className="ml-3 text-xs text-neg hover:opacity-80">Delete</button>
+                  <button onClick={() => trashTransactions(uid, [t])} className="ml-3 text-xs text-neg hover:opacity-80" title={`Moves to trash — restorable for ${TRASH_RETENTION_DAYS} days`}>Delete</button>
                 </td>
               </tr>
             ))}
@@ -190,6 +193,7 @@ export function TransactionsPage() {
       {importing && <ImportModal uid={uid} accounts={accounts} existing={existingExternalIds} existingTransfers={existingTransfers} seed={bankSyncSeed} onClose={() => { setImporting(false); setBankSyncSeed(null) }} />}
       {managingPeople && <CounterpartiesModal uid={uid} accounts={accounts} transactions={transactions} onClose={() => setManagingPeople(false)} />}
       {managingCats && <CategoriesModal uid={uid} transactions={transactions} onClose={() => setManagingCats(false)} />}
+      {showTrash && <TrashModal onClose={() => setShowTrash(false)} />}
     </div>
   )
 }

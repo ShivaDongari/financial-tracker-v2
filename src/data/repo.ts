@@ -14,12 +14,16 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { firestore } from '../firebase'
-import { Account, CustomCategory, RecurringBill, Transaction } from '../types'
+import { Account, CustomCategory, RecurringBill, Transaction, TrashedTransaction } from '../types'
 
 const accCol = (uid: string) => collection(firestore, 'users', uid, 'v2_accounts')
 const txCol = (uid: string) => collection(firestore, 'users', uid, 'v2_transactions')
 const billCol = (uid: string) => collection(firestore, 'users', uid, 'v2_recurring')
 const catCol = (uid: string) => collection(firestore, 'users', uid, 'v2_categories')
+const trashCol = (uid: string) => collection(firestore, 'users', uid, 'v2_trash')
+
+/** How long a deleted transaction is kept before it auto-purges (client-side; no server). */
+export const TRASH_RETENTION_DAYS = 3
 
 export const newId = (): string => crypto.randomUUID()
 
@@ -56,12 +60,47 @@ export async function removeAccount(uid: string, id: string): Promise<void> {
 export async function removeTransaction(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(txCol(uid), id))
 }
-/** Bulk delete (multi-select). Firestore batches cap at 500 ops. */
-export async function removeTransactions(uid: string, ids: string[]): Promise<void> {
-  const col = txCol(uid)
+
+// ---- trash (soft delete): see TrashedTransaction. Held in v2_trash, auto-purged after 3 days. ----
+export function subscribeTrash(uid: string, cb: (items: TrashedTransaction[]) => void) {
+  return onSnapshot(trashCol(uid), snap => cb(snap.docs.map(d => d.data() as TrashedTransaction)))
+}
+
+/** Soft-delete: move transactions out of the ledger into the trash, stamped with the delete time.
+ *  Each row is 2 ops (write trash + delete ledger), so chunk at 220 to stay under the 500-op cap. */
+export async function trashTransactions(uid: string, txs: Transaction[], at = new Date().toISOString()): Promise<void> {
+  const tx = txCol(uid), tr = trashCol(uid)
+  for (let i = 0; i < txs.length; i += 220) {
+    const batch = writeBatch(firestore)
+    for (const t of txs.slice(i, i + 220)) {
+      batch.set(doc(tr, t.id), { ...t, deletedAt: at })
+      batch.delete(doc(tx, t.id))
+    }
+    await batch.commit()
+  }
+}
+
+/** Restore trashed rows back into the ledger (drops the deletedAt stamp). */
+export async function restoreTransactions(uid: string, items: TrashedTransaction[]): Promise<void> {
+  const tx = txCol(uid), tr = trashCol(uid)
+  for (let i = 0; i < items.length; i += 220) {
+    const batch = writeBatch(firestore)
+    for (const it of items.slice(i, i + 220)) {
+      const restored = { ...it } as Partial<TrashedTransaction>
+      delete restored.deletedAt
+      batch.set(doc(tx, it.id), restored as Transaction)
+      batch.delete(doc(tr, it.id))
+    }
+    await batch.commit()
+  }
+}
+
+/** Permanently delete trashed rows (no recovery). */
+export async function purgeTrash(uid: string, ids: string[]): Promise<void> {
+  const tr = trashCol(uid)
   for (let i = 0; i < ids.length; i += 450) {
     const batch = writeBatch(firestore)
-    for (const id of ids.slice(i, i + 450)) batch.delete(doc(col, id))
+    for (const id of ids.slice(i, i + 450)) batch.delete(doc(tr, id))
     await batch.commit()
   }
 }
