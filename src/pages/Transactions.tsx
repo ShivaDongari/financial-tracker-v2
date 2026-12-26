@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useData } from '../data/DataProvider'
 import { Transaction, TxKind } from '../types'
-import { removeTransaction } from '../data/repo'
+import { removeTransaction, removeTransactions } from '../data/repo'
 import { money, monthOf, monthLabel, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
 import { TransactionForm } from '../components/TransactionForm'
@@ -23,6 +23,9 @@ export function TransactionsPage() {
   const [kindFilter, setKindFilter] = useState<'' | TxKind>('')
   const [monthFilter, setMonthFilter] = useState('')
   const [catFilter, setCatFilter] = useState('')
+  // Multi-select for bulk actions (scoped to the currently visible/filtered rows).
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     const seed = consumeBankSync()
@@ -46,6 +49,35 @@ export function TransactionsPage() {
     () => new Set(transactions.map(t => t.externalId).filter(Boolean) as string[]), [transactions])
   const existingTransfers = useMemo(
     () => transactions.filter(t => t.kind === 'transfer'), [transactions])
+
+  // Keep the selection scoped to what's visible: drop any selected rows the filters hide.
+  useEffect(() => {
+    const visible = new Set(filtered.map(t => t.id))
+    setSelected(prev => {
+      const next = new Set<string>()
+      prev.forEach(id => { if (visible.has(id)) next.add(id) })
+      return next.size === prev.size ? prev : next
+    })
+  }, [filtered])
+
+  const allSelected = filtered.length > 0 && filtered.every(t => selected.has(t.id))
+  const someSelected = selected.size > 0 && !allSelected
+  const toggleAll = () =>
+    setSelected(allSelected ? new Set() : new Set(filtered.map(t => t.id)))
+  const toggleOne = (id: string) =>
+    setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const bulkDelete = async () => {
+    const ids = [...selected]
+    if (ids.length === 0) return
+    if (!confirm(`Delete ${ids.length} transaction${ids.length > 1 ? 's' : ''}? This can't be undone.`)) return
+    setDeleting(true)
+    try {
+      await removeTransactions(uid, ids)
+      setSelected(new Set())
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const label = (id?: string) => (id ? accountsById[id]?.name ?? '—' : '')
   const sel = 'rounded-lg border border-track bg-[var(--field-bg)] px-2 py-1.5 text-sm text-ink outline-none focus:border-accent'
@@ -87,10 +119,31 @@ export function TransactionsPage() {
         )}
       </div>
 
+      {selected.size > 0 && (
+        <div className="flex items-center justify-between rounded-lg border border-track bg-[var(--chip)] px-3 py-2 text-sm">
+          <span className="text-ink">{selected.size} selected</span>
+          <div className="flex items-center gap-4">
+            <button className="text-xs text-muted hover:text-ink" onClick={() => setSelected(new Set())}>Clear</button>
+            <button className="text-xs font-medium text-neg hover:opacity-80 disabled:opacity-50"
+              disabled={deleting} onClick={bulkDelete}>
+              {deleting ? 'Deleting…' : `Delete ${selected.size} selected`}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="card overflow-hidden !p-0">
         <table className="w-full text-sm">
           <thead className="text-xs uppercase text-faint">
             <tr className="border-b border-track">
+              <th className="px-3 py-2.5 text-left">
+                <input type="checkbox" aria-label="Select all"
+                  checked={allSelected}
+                  ref={el => { if (el) el.indeterminate = someSelected }}
+                  onChange={toggleAll}
+                  style={{ accentColor: 'var(--accent)' }}
+                  className="h-4 w-4 cursor-pointer align-middle" />
+              </th>
               <th className="px-3 py-2.5 text-left font-semibold">Date</th>
               <th className="px-3 py-2.5 text-left font-semibold">Description</th>
               <th className="px-3 py-2.5 text-left font-semibold">Kind</th>
@@ -101,7 +154,14 @@ export function TransactionsPage() {
           </thead>
           <tbody className="divide-y divide-track">
             {filtered.map(t => (
-              <tr key={t.id} className="hover:bg-[var(--chip)]">
+              <tr key={t.id} className={`hover:bg-[var(--chip)] ${selected.has(t.id) ? 'bg-[var(--chip)]' : ''}`}>
+                <td className="px-3 py-2.5">
+                  <input type="checkbox" aria-label="Select transaction"
+                    checked={selected.has(t.id)}
+                    onChange={() => toggleOne(t.id)}
+                    style={{ accentColor: 'var(--accent)' }}
+                    className="h-4 w-4 cursor-pointer align-middle" />
+                </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-muted">{shortDate(t.date)}{t.pending && <span title="pending"> ⏳</span>}</td>
                 <td className="px-3 py-2.5 text-ink">
                   {t.description || <span className="text-faint">—</span>}
@@ -119,7 +179,7 @@ export function TransactionsPage() {
               </tr>
             ))}
             {filtered.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-8 text-center text-faint">No transactions{transactions.length > 0 ? ' match the filters' : ' yet'}.</td></tr>
+              <tr><td colSpan={7} className="px-3 py-8 text-center text-faint">No transactions{transactions.length > 0 ? ' match the filters' : ' yet'}.</td></tr>
             )}
           </tbody>
         </table>
