@@ -56,6 +56,15 @@ export async function removeAccount(uid: string, id: string): Promise<void> {
 export async function removeTransaction(uid: string, id: string): Promise<void> {
   await deleteDoc(doc(txCol(uid), id))
 }
+/** Bulk delete (multi-select). Firestore batches cap at 500 ops. */
+export async function removeTransactions(uid: string, ids: string[]): Promise<void> {
+  const col = txCol(uid)
+  for (let i = 0; i < ids.length; i += 450) {
+    const batch = writeBatch(firestore)
+    for (const id of ids.slice(i, i + 450)) batch.delete(doc(col, id))
+    await batch.commit()
+  }
+}
 export async function putRecurring(uid: string, bill: RecurringBill): Promise<void> {
   await setDoc(doc(billCol(uid), bill.id), bill)
 }
