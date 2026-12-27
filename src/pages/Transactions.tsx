@@ -4,6 +4,8 @@ import { Transaction, TxKind } from '../types'
 import { trashTransactions, TRASH_RETENTION_DAYS } from '../data/repo'
 import { money, monthOf, monthLabel, shortDate } from '../lib/format'
 import { categoryMeta } from '../lib/categories'
+import { CategorySticker } from '../lib/stickers'
+import { MerchantLogo, brandDomain } from '../components/MerchantLogo'
 import { TransactionForm } from '../components/TransactionForm'
 import { ImportModal } from '../components/ImportModal'
 import { consumeBankSync, BankSyncTx } from '../import/bankSync'
@@ -167,8 +169,15 @@ export function TransactionsPage() {
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-muted">{shortDate(t.date)}{t.pending && <span title="pending"> ⏳</span>}</td>
                 <td className="px-3 py-2.5 text-ink">
-                  {t.description || <span className="text-faint">—</span>}
-                  {t.category && <CatChip name={t.category} />}
+                  <div className="flex items-center gap-2.5">
+                    {t.kind !== 'transfer' && brandDomain(t.description)
+                      ? <MerchantLogo name={t.description} size={26} />
+                      : <CategorySticker category={t.category} kind={t.kind} size={26} radius={8} />}
+                    <span className="min-w-0">
+                      {t.description || <span className="text-faint">—</span>}
+                      {t.category && <CatChip name={t.category} />}
+                    </span>
+                  </div>
                 </td>
                 <td className="px-3 py-2.5 capitalize text-muted">{t.kind}</td>
                 <td className={`px-3 py-2.5 text-right font-medium tabular-nums ${t.kind === 'income' ? 'text-pos' : t.kind === 'expense' ? 'text-neg' : 'text-muted'}`}>

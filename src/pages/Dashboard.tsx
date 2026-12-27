@@ -9,6 +9,8 @@ import { upcomingDues, DueItem } from '../calc/dues'
 import { findAttention, Finding, Severity } from '../calc/attention'
 import { NetWorthDetailModal, AccountDetailModal } from '../components/DetailModals'
 import { categoryMeta } from '../lib/categories'
+import { CategorySticker } from '../lib/stickers'
+import { MerchantLogo, brandDomain } from '../components/MerchantLogo'
 import { ACCOUNT_TYPE_LABEL } from '../lib/accounts'
 import {
   money, monthOf, todayISO, monthLabel, monthShort, shortDate,
@@ -219,9 +221,7 @@ function DueSoonCard({ items }: { items: DueItem[] }) {
       <CardHead title="What's due soon" aside={<Link to="/bills" className="hover:text-ink">Bills</Link>} />
       {items.map(i => (
         <div key={i.kind + i.id} className="flex items-center gap-3 py-[9px]">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-[13px]" style={{ background: 'var(--chip)' }}>
-            {i.kind === 'card' ? '💳' : '🧾'}
-          </span>
+          <CategorySticker category={i.kind === 'card' ? 'Fees & charges' : (i.sublabel || 'Taxes')} size={32} />{' '}
           <div className="min-w-0">
             <div className="truncate font-semibold text-ink">{i.label}</div>
             <div className="text-[11.5px] text-faint">{i.sublabel ? i.sublabel + ' · ' : ''}{shortDate(i.date)}{i.min != null ? ` · min ${i.minEstimated ? '~' : ''}${money(i.min)}${i.minEstimated ? ' est' : ''}` : ''}</div>
@@ -402,7 +402,7 @@ function CashflowChart({ flow }: { flow: { m: string; income: number; expense: n
 }
 
 function CategoryBar({ name, value, pct, subcats }: { name: string; value: number; pct: number; subcats?: [string, number][] }) {
-  const { color, icon } = categoryMeta(name)
+  const { color } = categoryMeta(name)
   const [open, setOpen] = useState(false)
   const canExpand = !!subcats && subcats.length > 0
   return (
@@ -410,7 +410,7 @@ function CategoryBar({ name, value, pct, subcats }: { name: string; value: numbe
       <div className="mb-1 flex items-center justify-between text-[13px]">
         <button type="button" disabled={!canExpand} onClick={() => setOpen(o => !o)}
           className={`flex items-center gap-2 text-ink ${canExpand ? 'hover:opacity-80' : 'cursor-default'}`}>
-          <span>{icon}</span>{name}
+          <CategorySticker category={name} size={22} radius={7} />{name}
           {canExpand && <span className="text-[10px] text-faint">{open ? '▾' : '▸'}</span>}
         </button>
         <span className="font-semibold tabular-nums text-ink">{money(value)}</span>
@@ -433,16 +433,16 @@ function CategoryBar({ name, value, pct, subcats }: { name: string; value: numbe
 }
 
 function ActivityRow({ tx, accounts }: { tx: Transaction; accounts: Record<string, Account> }) {
-  const { color, icon } = categoryMeta(tx.category)
   const acctId = tx.accountId ?? tx.fromAccountId ?? tx.toAccountId
   const acct = acctId ? accounts[acctId]?.name ?? '—' : '—'
   const sign = tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : ''
   const tone = tx.kind === 'income' ? 'text-pos' : tx.kind === 'expense' ? 'text-neg' : 'text-muted'
+  const showLogo = tx.kind !== 'transfer' && !!brandDomain(tx.description)
   return (
     <div className="flex items-center gap-3 py-[9px]">
-      <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[11px] text-[13px] font-bold text-white" style={{ background: color }}>
-        {tx.kind === 'transfer' ? '⇄' : icon}
-      </span>
+      {showLogo
+        ? <MerchantLogo name={tx.description} size={34} />
+        : <CategorySticker category={tx.category} kind={tx.kind} size={34} radius={11} />}
       <div className="min-w-0">
         <div className="truncate font-semibold text-ink">{tx.description || tx.category || tx.kind}</div>
         <div className="text-[11.5px] text-faint">{(tx.category ?? tx.kind)} · {shortDate(tx.date)} · {acct}</div>

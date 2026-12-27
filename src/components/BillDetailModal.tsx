@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { RecurringBill, Transaction } from '../types'
 import { billHistory } from '../calc/dues'
-import { categoryMeta } from '../lib/categories'
+import { CategorySticker } from '../lib/stickers'
 import { money, shortDate, monthLabel, todayISO } from '../lib/format'
 import { Modal } from './Modal'
 
@@ -11,13 +11,12 @@ export function BillDetailModal({ bill, transactions, accountName, onClose }: {
   bill: RecurringBill; transactions: Transaction[]; accountName: string; onClose: () => void
 }) {
   const h = useMemo(() => billHistory(bill, transactions, todayISO()), [bill, transactions])
-  const m = categoryMeta(bill.category)
   const drift = h.avgPaid !== undefined && Math.abs(h.avgPaid - bill.amount) > bill.amount * 0.15
 
   return (
     <Modal title={bill.name} onClose={onClose}>
       <div className="mb-3 flex items-center gap-2">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ background: m.color }}>{m.icon}</span>
+        <CategorySticker category={bill.category} size={32} />
         <span className="text-[12px] text-muted">matches "{bill.matchText}" · {accountName} · due day {bill.dayOfMonth}</span>
       </div>
 
