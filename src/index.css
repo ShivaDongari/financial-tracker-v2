@@ -3,38 +3,40 @@
 @tailwind utilities;
 
 /* ============================================================
-   FinTracker v2 design system — "sage & charcoal" fintech theme.
-   Palette sampled from docs/mockups/redesign-preview.html.
+   FinTracker v2 design system — "neobank" theme.
+   Palette sampled from docs/mockups/redesign-preview-v2.html:
+   cool blue-gray canvas, floating white panels, soft shadows,
+   teal-green accent + colorful gradients.
    Driven by html[data-theme]; all themed color lives in CSS
    variables, so every .card / .btn / text-ink surface reskins
    from here without touching component markup.
    ============================================================ */
-:root { --r: 16px; }
+:root { --r: 22px; }
 
 html[data-theme="light"] {
-  --bg1:#e6eeed; --bg2:#eff4f3; --bg3:#dfeae8;
-  --card:#ffffff; --card-solid:#ffffff; --card-brd: rgba(16,38,34,0.08);
-  --glass-sh: 0 6px 20px rgba(26,45,43,0.06);
-  --text:#1b2a28; --text2:#5c6b69; --text3:#8a9795;
-  --accent:#0F766E; --accent2:#13a89a; --accent-soft:#e2f0ee;
-  --pos:#10b981; --pos-soft:#e7f7f0; --neg:#ef4444; --neg-soft:#fdecec;
-  --warn:#f59e0b; --warn-soft:#fdf2df;
-  --chip: rgba(15,118,110,0.08); --track:#e5ecec; --field-bg:#ffffff;
-  --sidebar:#23292d; --sidebar-2:#2b3237; --sidebar-ink:#c9d2d1; --sidebar-ink-dim:#808b8c;
-  --sidebar-active: rgba(16,185,129,0.16); --sidebar-active-ink:#2fe3b3;
+  --bg1:#e6ebf3; --bg2:#edf0f6; --bg3:#eef3f9;
+  --card:#ffffff; --card-solid:#ffffff; --card-brd: rgba(22,34,54,0.06);
+  --glass-sh: 0 10px 34px rgba(31,45,74,0.09);
+  --text:#1b2330; --text2:#5f6b7d; --text3:#95a0b1;
+  --accent:#12a594; --accent2:#2fd39f; --accent-soft:#e3f6f1;
+  --pos:#12b981; --pos-soft:#e5f7f0; --neg:#f2575b; --neg-soft:#fdecec;
+  --warn:#f7a23b; --warn-soft:#fdf0df;
+  --chip: rgba(18,165,148,0.09); --track:#e9edf4; --field-bg:#ffffff; --tex: rgba(255,255,255,0.35);
+  --sidebar:#20262b; --sidebar-2:#2b333a; --sidebar-ink:#c9d2d1; --sidebar-ink-dim:#6b7580;
+  --sidebar-active: rgba(47,211,159,0.18); --sidebar-active-ink:#2fe3b3;
   color-scheme: light;
 }
 html[data-theme="dark"] {
-  --bg1:#0f1c1a; --bg2:#13201e; --bg3:#0b1716;
-  --card:#172221; --card-solid:#172221; --card-brd: rgba(255,255,255,0.08);
-  --glass-sh: 0 10px 30px rgba(0,0,0,0.38);
-  --text:#e8efed; --text2:#9fb0ad; --text3:#6f817d;
-  --accent:#19a394; --accent2:#2bc0ae; --accent-soft:#113230;
-  --pos:#2fd39f; --pos-soft:#12302a; --neg:#f06b6b; --neg-soft:#331d1d;
-  --warn:#ecad4a; --warn-soft:#352a17;
-  --chip: rgba(25,163,148,0.15); --track:#2a3634; --field-bg:#141e1d;
-  --sidebar:#161d1b; --sidebar-2:#202826; --sidebar-ink:#c9d2d1; --sidebar-ink-dim:#7c8785;
-  --sidebar-active: rgba(43,192,174,0.18); --sidebar-active-ink:#43d6c2;
+  --bg1:#141a22; --bg2:#171e27; --bg3:#121820;
+  --card:#1b232e; --card-solid:#1b232e; --card-brd: rgba(255,255,255,0.07);
+  --glass-sh: 0 12px 34px rgba(0,0,0,0.40);
+  --text:#e9eef4; --text2:#9aa7b7; --text3:#6b7788;
+  --accent:#1ab9a6; --accent2:#2fd39f; --accent-soft:#113230;
+  --pos:#2fd39f; --pos-soft:#12302a; --neg:#f2676b; --neg-soft:#331d1d;
+  --warn:#f0ad4a; --warn-soft:#352a17;
+  --chip: rgba(26,185,166,0.15); --track:#28313c; --field-bg:#151c24; --tex: rgba(255,255,255,0.025);
+  --sidebar:#161c22; --sidebar-2:#222b33; --sidebar-ink:#c9d2d1; --sidebar-ink-dim:#75808c;
+  --sidebar-active: rgba(47,211,159,0.20); --sidebar-active-ink:#43d6c2;
   color-scheme: dark;
 }
 
@@ -44,7 +46,8 @@ body {
   min-height: 100vh;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background:
-    radial-gradient(900px 520px at 85% -12%, var(--bg3), transparent 60%),
+    repeating-linear-gradient(135deg, var(--tex) 0 2px, transparent 2px 26px),
+    radial-gradient(1100px 640px at 90% -10%, var(--bg3), transparent 60%),
     linear-gradient(160deg, var(--bg1), var(--bg2));
   background-attachment: fixed;
 }
@@ -66,22 +69,31 @@ body {
   box-shadow: 0 24px 60px rgba(14,40,36,0.26);
 }
 
-/* ---- sidebar shell ---- */
+/* ---- sidebar shell (floating rounded) ---- */
 .side {
   background: var(--sidebar);
   display: flex; flex-direction: column; align-items: center;
-  width: 72px; padding: 18px 0; gap: 6px;
-  position: sticky; top: 0; height: 100vh; flex: none;
+  width: 72px; padding: 20px 0; gap: 6px;
+  position: sticky; top: 16px; height: calc(100vh - 32px); flex: none;
+  border-radius: 24px; box-shadow: var(--glass-sh);
 }
-.side-logo { width:40px; height:40px; border-radius:12px; display:grid; place-items:center;
-  color:#fff; font-weight:800; margin-bottom:14px;
+.side-logo { width:42px; height:42px; border-radius:13px; display:grid; place-items:center;
+  color:#fff; font-weight:800; margin-bottom:16px;
   background: linear-gradient(135deg, var(--accent2), var(--accent)); }
-.navlink { width:44px; height:44px; border-radius:13px; display:grid; place-items:center;
+.navlink { width:46px; height:46px; border-radius:15px; display:grid; place-items:center;
   color: var(--sidebar-ink-dim); transition: .15s; position: relative; }
-.navlink:hover { color: var(--sidebar-ink); background: var(--sidebar-2); }
-.navlink.active { color:#fff; background: var(--sidebar-active);
-  box-shadow: inset 0 0 0 1px var(--sidebar-active); }
-.navlink.active svg { color: var(--sidebar-active-ink); }
+.navlink:hover { color:#fff; background: var(--sidebar-2); }
+.navlink.active { color:#fff; background: linear-gradient(135deg, var(--accent2), var(--accent));
+  box-shadow: 0 6px 16px rgba(18,165,148,.42); }
+.navlink.active svg { color:#fff; }
+
+/* ---- dashboard neobank pieces ---- */
+.qabtn { border:none; border-radius:18px; padding:15px 10px; color:#fff; font-family:inherit;
+  font-weight:600; font-size:12.5px; cursor:pointer; display:flex; flex-direction:column;
+  align-items:center; gap:8px; transition:.15s; }
+.qabtn:hover { filter:brightness(1.05); transform:translateY(-1px); }
+.tile { background: var(--card); border:1px solid var(--card-brd); border-radius:16px;
+  padding:15px 16px; box-shadow: var(--glass-sh); }
 
 /* ---- legacy top-nav pills (kept for safety; sidebar is primary) ---- */
 .navpills { display:flex; gap:4px; padding:5px; border-radius:40px;
