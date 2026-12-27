@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FinTracker v2 — redesign preview v2 (neobank style)</title>
+<style>
+  :root{
+    --sidebar:#20262b; --sidebar-2:#2b333a; --sidebar-ink:#aeb8c0; --sidebar-dim:#6b7580;
+    --canvas:#e9edf4; --panel:#ffffff; --panel-2:#f6f8fc;
+    --brd:rgba(22,34,54,0.06); --sh:0 10px 34px rgba(31,45,74,0.09); --sh-lg:0 18px 48px rgba(31,45,74,0.13);
+    --ink:#1b2330; --ink-2:#5f6b7d; --ink-3:#95a0b1;
+    --pos:#12b981; --pos-soft:#e5f7f0; --neg:#f2575b; --neg-soft:#fdecec;
+    --violet:#7c6cf0; --amber:#f7a23b; --sky:#3f9bf0; --pink:#ec5f9a; --teal:#12a594; --mint:#2fd39f;
+    --r:22px; --font:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--font);color:var(--ink);min-height:100vh;-webkit-font-smoothing:antialiased;
+    background:
+      repeating-linear-gradient(135deg, rgba(255,255,255,.4) 0 2px, transparent 2px 26px),
+      radial-gradient(1200px 700px at 90% -10%, #eef2f8, transparent 60%),
+      linear-gradient(160deg,#e6ebf3,#edf0f6);
+    background-attachment:fixed;}
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
+  .app{display:flex;gap:18px;padding:18px;min-height:100vh}
+
+  /* floating rounded sidebar */
+  .side{background:var(--sidebar);border-radius:26px;display:flex;flex-direction:column;align-items:center;
+    padding:20px 0;gap:6px;width:74px;flex:none;box-shadow:var(--sh);position:sticky;top:18px;height:calc(100vh - 36px)}
+  .side .logo{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:#fff;font-weight:800;
+    margin-bottom:16px;background:linear-gradient(135deg,#2fd39f,#12a594)}
+  .nav{display:flex;flex-direction:column;gap:6px;flex:1}
+  .nav a{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;color:var(--sidebar-dim);transition:.15s}
+  .nav a:hover{color:#fff;background:var(--sidebar-2)}
+  .nav a.active{color:#fff;background:linear-gradient(135deg,#2fd39f,#12a594);box-shadow:0 6px 16px rgba(18,165,148,.45)}
+  svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .side .ava{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#3a4652,#222a31);color:#dfe;
+    display:grid;place-items:center;font-size:12px;font-weight:700}
+
+  main{flex:1;min-width:0;display:flex;flex-direction:column;gap:18px}
+  .top{display:flex;align-items:center;justify-content:space-between}
+  .top h1{margin:0;font-size:23px;font-weight:750;letter-spacing:-.02em}
+  .top p{margin:3px 0 0;color:var(--ink-2);font-size:13px}
+  .top .tools{display:flex;gap:10px;align-items:center}
+  .ic{width:42px;height:42px;border-radius:14px;background:var(--panel);border:1px solid var(--brd);
+    display:grid;place-items:center;color:var(--ink-2);box-shadow:var(--sh);cursor:pointer}
+  .addbtn{height:42px;border-radius:14px;border:none;color:#fff;padding:0 20px;font-weight:650;font-size:14px;
+    font-family:inherit;cursor:pointer;display:flex;gap:8px;align-items:center;
+    background:linear-gradient(135deg,#17b89a,#0f766e);box-shadow:0 8px 20px rgba(15,118,110,.32)}
+
+  .cols{display:grid;grid-template-columns:1fr 1.25fr;gap:18px;align-items:start}
+  @media(max-width:1060px){.cols{grid-template-columns:1fr}}
+  .stack{display:flex;flex-direction:column;gap:18px}
+  .panel{background:var(--panel);border:1px solid var(--brd);border-radius:var(--r);box-shadow:var(--sh);padding:20px}
+  .phead{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .phead h3{margin:0;font-size:16px;font-weight:700}
+  .phead .sub{font-size:12px;color:var(--ink-3)}
+
+  /* hero balance card */
+  .hero{border-radius:var(--r);padding:22px;color:#fff;position:relative;overflow:hidden;box-shadow:var(--sh-lg);
+    background:linear-gradient(135deg,#0f766e 0%,#15a08f 48%,#1f8f7e 100%)}
+  .hero:before{content:"";position:absolute;right:-40px;top:-60px;width:220px;height:220px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,.18),transparent 70%)}
+  .hero .lab{font-size:12.5px;opacity:.86;font-weight:500;display:flex;align-items:center;justify-content:space-between}
+  .hero .chip{width:34px;height:26px;border-radius:7px;background:linear-gradient(135deg,#ffe29a,#f5b53f)}
+  .hero .bal{font-size:34px;font-weight:800;letter-spacing:-.02em;margin:10px 0 2px}
+  .hero .secd{font-size:12.5px;opacity:.85}
+  .hero .meta{display:flex;align-items:center;justify-content:space-between;margin-top:20px}
+  .hero .no{font-size:14px;letter-spacing:.14em;opacity:.92}
+  .dots{display:flex;gap:5px}.dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.4)}.dots i.on{width:18px;border-radius:5px;background:#fff}
+
+  /* gradient quick actions */
+  .qa{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .qa button{border:none;border-radius:18px;padding:15px 10px;color:#fff;font-family:inherit;font-weight:600;font-size:12.5px;
+    cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px}
+  .qa .i{width:20px;height:20px}
+  .qa .add{background:linear-gradient(135deg,#ff8a5c,#f5633f);box-shadow:0 8px 18px rgba(245,99,63,.3)}
+  .qa .xfer{background:linear-gradient(135deg,#43b4f5,#2f7ff0);box-shadow:0 8px 18px rgba(47,127,240,.3)}
+  .qa .imp{background:linear-gradient(135deg,#9a86f5,#7256ee);box-shadow:0 8px 18px rgba(114,86,238,.3)}
+
+  .acct{display:flex;align-items:center;gap:12px;padding:11px 0}
+  .acct+.acct{border-top:1px solid var(--brd)}
+  .acct .mid{flex:1;min-width:0}
+  .acct .nm{font-weight:650;font-size:13.5px}
+  .acct .ty{font-size:11.5px;color:var(--ink-3)}
+  .acct .bal{font-weight:700;font-size:14px}
+
+  /* stat tiles */
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .tile{background:var(--panel-2);border-radius:16px;padding:14px 15px}
+  .tile .t{font-size:11.5px;color:var(--ink-2);font-weight:600;display:flex;align-items:center;gap:7px}
+  .tile .t .dot{width:9px;height:9px;border-radius:50%}
+  .tile .v{font-size:20px;font-weight:750;margin-top:6px;letter-spacing:-.01em}
+  .tile .s{font-size:11px;color:var(--ink-3);margin-top:1px}
+
+  /* donut */
+  .donutrow{display:flex;gap:20px;align-items:center}
+  .donut{position:relative;width:150px;height:150px;flex:none}
+  .donut .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+  .donut .c .b{font-size:19px;font-weight:800;letter-spacing:-.02em}
+  .donut .c .s{font-size:11px;color:var(--ink-3)}
+  .leg{flex:1;display:flex;flex-direction:column;gap:10px}
+  .legrow{display:flex;align-items:center;gap:9px;font-size:12.5px}
+  .legrow .d{width:10px;height:10px;border-radius:4px;flex:none}
+  .legrow .v{margin-left:auto;font-weight:700}
+
+  /* transactions */
+  .seg{display:flex;gap:3px;background:var(--panel-2);border-radius:11px;padding:3px}
+  .seg span{font-size:11.5px;font-weight:600;color:var(--ink-2);padding:6px 11px;border-radius:8px;cursor:pointer}
+  .seg span.on{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.09)}
+  .row{display:flex;align-items:center;gap:13px;padding:10px 2px}
+  .row+.row{border-top:1px solid var(--brd)}
+  .stk{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+  .stk svg{width:22px;height:22px}
+  .stk .base{fill:currentColor}.stk .hi{fill:currentColor;opacity:.38}.stk .ln{stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .mlogo{width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid var(--brd);display:grid;place-items:center;overflow:hidden;flex:none}
+  .mlogo svg,.mlogo img{width:23px;height:23px}
+  .mono{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;color:#fff;font-size:14px;font-weight:700}
+  .row .mid{flex:1;min-width:0}
+  .row .nm{font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .sb{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+  .amt{font-weight:750;font-size:14px;padding:6px 12px;border-radius:30px;white-space:nowrap}
+  .amt.pos{color:#07916b;background:var(--pos-soft)}.amt.neg{color:#36404e;background:#eef1f6}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">F</div>
+    <nav class="nav">
+      <a class="active" title="Dashboard"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="8" rx="1.6"/><rect x="14" y="3" width="7" height="5" rx="1.6"/><rect x="14" y="11" width="7" height="10" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/></svg></a>
+      <a title="Accounts"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.4"/><path d="M3 10h18"/></svg></a>
+      <a title="Transactions"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></a>
+      <a title="Cards"><svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="13" rx="2.4"/><path d="M2.5 10.5h19"/></svg></a>
+      <a title="Bills"><svg class="i" viewBox="0 0 24 24"><path d="M6 2h9l3 3v17l-3-2-3 2-3-2-3 2V2z"/><path d="M9 8h6M9 12h6"/></svg></a>
+    </nav>
+    <div class="ava">SV</div>
+  </aside>
+
+  <main>
+    <div class="top">
+      <div><h1>Good afternoon, Shiva</h1><p>Here's your money at a glance · December 2026</p></div>
+      <div class="tools">
+        <div class="ic"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg></div>
+        <div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 7 3 9H3c0-2 3-2 3-9"/><path d="M10.5 21a1.8 1.8 0 0 0 3 0"/></svg></div>
+        <button class="addbtn"><svg class="i" viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+      </div>
+    </div>
+
+    <div class="cols">
+      <!-- LEFT -->
+      <div class="stack">
+        <div class="hero">
+          <div class="lab"><span>Total net worth</span><span class="chip"></span></div>
+          <div class="bal num">$48,920.50</div>
+          <div class="secd num">▲ $1,563 this month · across 6 accounts</div>
+          <div class="meta"><span class="no num">BMO · Chase · Capital One</span>
+            <span class="dots"><i class="on"></i><i></i><i></i></span></div>
+        </div>
+
+        <div class="qa">
+          <button class="add"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+          <button class="xfer"><svg class="i" viewBox="0 0 24 24"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg>Transfer</button>
+          <button class="imp"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 11l4 4 4-4M5 21h14"/></svg>Import</button>
+        </div>
+
+        <div class="panel">
+          <div class="phead"><h3>Accounts</h3><span class="sub">Manage →</span></div>
+          <div id="accts"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT -->
+      <div class="stack">
+        <div class="tiles">
+          <div class="tile"><div class="t"><span class="dot" style="background:var(--teal)"></span>Net worth</div><div class="v num">$48,920</div><div class="s">▲ 4.2% vs last mo</div></div>
+          <div class="tile"><div class="t"><span class="dot" style="background:var(--pos)"></span>Income · Dec</div><div class="v num" style="color:#07916b">+$6,180</div><div class="s">2 deposits</div></div>
+          <div class="tile"><div class="t"><span class="dot" style="background:var(--neg)"></span>Spending · Dec</div><div class="v num">$3,744</div><div class="s">74% of budget</div></div>
+          <div class="tile"><div class="t"><span class="dot" style="background:var(--violet)"></span>Saved · Dec</div><div class="v num">41%</div><div class="s">of earned income</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="phead"><div><h3>Where it went</h3><span class="sub">December spending</span></div>
+            <div class="seg"><span>Week</span><span class="on">Month</span><span>Year</span></div></div>
+          <div class="donutrow">
+            <div class="donut">
+              <svg viewBox="0 0 42 42" width="150" height="150">
+                <circle cx="21" cy="21" r="15.9" fill="none" stroke="#eef1f6" stroke-width="6"/>
+                <g id="segs" transform="rotate(-90 21 21)"></g>
+              </svg>
+              <div class="c"><div class="b num">$3,744</div><div class="s">6 categories</div></div>
+            </div>
+            <div class="leg" id="legend"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="phead"><div><h3>Recent transactions</h3><span class="sub">Live from your accounts</span></div>
+            <span class="sub" style="color:var(--teal);font-weight:650;cursor:pointer">View all →</span></div>
+          <div id="txns"></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="color:var(--ink-3);font-size:11.5px;text-align:center;padding:4px 0 10px">
+      Preview v2 · neobank-style layout (hero card · gradient actions · bright donut · stat tiles). Synthetic data + public brands only.
+    </div>
+  </main>
+</div>
+
+<script>
+/* duotone category stickers (same set as the app) */
+const S={
+  groceries:{c:'#2a9d6f',svg:'<path class="ln" d="M3 4h2l1.2 2M7 6h13l-2 8H8.5z"/><circle class="base" cx="9" cy="19" r="1.6"/><circle class="base" cx="17" cy="19" r="1.6"/>'},
+  dining:{c:'#e0824a',svg:'<path class="ln" d="M6 3v7M9 3v7M7.5 10v11"/><path class="base" d="M15 3c-2 0-3 2-3 5s1 4 3 4v9h2V3z"/>'},
+  housing:{c:'#5a6fc0',svg:'<path class="base" d="M3 11l9-7 9 7-1 1-8-6.2L4 12z"/><path class="hi" d="M6 12v8h5v-5h2v5h5v-8l-8-6z"/>'},
+  utilities:{c:'#d98a2b',svg:'<path class="base" d="M9 2h7l-3 7h4l-9 13 2-9H6z"/>'},
+  vehicle:{c:'#5f7488',svg:'<path class="hi" d="M4 15l2-5a3 3 0 0 1 2.8-2h6.4A3 3 0 0 1 18 10l2 5v4h-3v-2H7v2H4z"/><circle class="base" cx="8" cy="15.5" r="1.6"/><circle class="base" cx="16" cy="15.5" r="1.6"/>'},
+  shopping:{c:'#c25b86',svg:'<path class="hi" d="M6 8h12l-1 12H7z"/><path class="ln" d="M9 8a3 3 0 0 1 6 0"/>'},
+  subscriptions:{c:'#7256ee',svg:'<path class="ln" d="M20 11a8 8 0 0 0-14-4L4 9"/><path class="ln" d="M4 13a8 8 0 0 0 14 4l2-2"/><path class="base" d="M4 4v5h5zM20 20v-5h-5z"/>'},
+  income:{c:'#12b981',svg:'<circle class="hi" cx="12" cy="12" r="9"/><path class="ln" d="M12 7v10M9.5 9.5a2.5 2 0 0 1 5 0c0 2-5 1.5-5 3.5a2.5 2 0 0 0 5 .3"/>'},
+  refund:{c:'#12a594',svg:'<path class="ln" d="M4 9a8 8 0 1 1-1 7"/><path class="base" d="M3 4v6h6z"/>'},
+  fees:{c:'#a06a9a',svg:'<rect class="hi" x="3" y="5" width="18" height="14" rx="2.5"/><path class="base" d="M3 9h18v2H3z"/><path class="ln" d="M7 15h4"/>'},
+  transfer:{c:'#3f9bf0',svg:'<path class="ln" d="M4 9h13l-3-3M20 15H7l3 3"/>'},
+  other:{c:'#8a9795',svg:'<circle class="base" cx="6" cy="12" r="2"/><circle class="base" cx="12" cy="12" r="2"/><circle class="base" cx="18" cy="12" r="2"/>'},
+};
+function stk(k){const s=S[k]||S.other;return `<span class="stk" style="color:${s.c};background:${s.c}22"><svg viewBox="0 0 24 24">${s.svg}</svg></span>`}
+const LBL={groceries:'Groceries',dining:'Food & dining',housing:'Housing',utilities:'Utilities',vehicle:'Vehicle',shopping:'Shopping',subscriptions:'Subscriptions',income:'Income',refund:'Refund',fees:'Fees',transfer:'Transfer',other:'Other'};
+
+/* merchant logos */
+const BR={netflix:'netflix.com',spotify:'spotify.com',amazon:'amazon.com',costco:'costco.com',mcdonalds:'mcdonalds.com',starbucks:'starbucks.com'};
+const T=['#6a6eb3','#2a9d6f','#c25b86','#d98a2b','#3f85cf','#9268cf'];
+function tint(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return T[h%T.length]}
+function ini(s){const p=s.trim().split(/\s+/);return (p.length>1?p[0][0]+p[1][0]:s.slice(0,2)).toUpperCase()}
+function logo(name,br){if(br&&BR[br]){const m=`<span class='mono' style='background:${tint(name)}'>${ini(name)}</span>`;
+  return `<span class="mlogo"><img src="https://www.google.com/s2/favicons?domain=${BR[br]}&sz=64" onerror="this.parentNode.outerHTML='${m.replace(/'/g,"&#39;")}'"></span>`}
+  return `<span class="mono" style="background:${tint(name)}">${ini(name)}</span>`}
+
+/* accounts */
+const AC=[['BMO Checkings','Checking',4210.55,false],['Chase Freedom','Credit card',412.00,true],['Capital One','Credit card',0,true],['Zolve','Credit card',2598.00,true]];
+document.getElementById('accts').innerHTML=AC.map(([n,t,b,debt])=>`<div class="acct">
+  <span class="mono" style="background:${tint(n)};width:36px;height:36px;font-size:12px">${ini(n)}</span>
+  <div class="mid"><div class="nm">${n}</div><div class="ty">${t}</div></div>
+  <div class="bal num" style="color:${debt?'var(--neg)':'#07916b'}">${debt?'−':''}$${b.toLocaleString('en-US',{minimumFractionDigits:2})}</div></div>`).join('');
+
+/* transactions */
+const TX=[
+  {n:'Netflix',br:'netflix',c:'subscriptions',a:-15.49},
+  {n:'Payroll — Northwind Labs',c:'income',a:3090,sticker:true},
+  {n:'Costco Wholesale',br:'costco',c:'shopping',a:-142.84},
+  {n:'Jamie Rivera',c:'transfer',a:-50},
+  {n:'McDonald\'s',br:'mcdonalds',c:'dining',a:-5.61},
+  {n:'Shell',c:'vehicle',a:-15.31,sticker:true},
+];
+document.getElementById('txns').innerHTML=TX.map(t=>{const left=t.sticker?stk(t.c):logo(t.n,t.br);
+  const pos=t.a>=0;const amt=(pos?'+':'−')+'$'+Math.abs(t.a).toLocaleString('en-US',{minimumFractionDigits:2});
+  return `<div class="row">${left}<div class="mid"><div class="nm">${t.n}</div><div class="sb">${LBL[t.c]} · Dec</div></div>
+    <div class="amt ${pos?'pos':'neg'} num">${amt}</div></div>`}).join('');
+
+/* donut */
+const B=[['housing',1450,'#5a6fc0'],['shopping',812,'#ec5f9a'],['groceries',524,'#2fd39f'],['vehicle',410,'#f7a23b'],['dining',318,'#3f9bf0'],['other',230,'#9aa5b5']];
+const tot=B.reduce((a,b)=>a+b[1],0);let off=0;
+document.getElementById('segs').innerHTML=B.map(([k,v,c])=>{const len=v/tot*100,o=off;off-=len;
+  return `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${c}" stroke-width="6" stroke-dasharray="${len} ${100-len}" stroke-dashoffset="${o}" stroke-linecap="round"/>`}).join('');
+document.getElementById('legend').innerHTML=B.map(([k,v,c])=>`<div class="legrow"><span class="d" style="background:${c}"></span>${LBL[k]}<span class="v num">$${v.toLocaleString('en-US')}</span></div>`).join('');
+</script>
+</body>
+</html>

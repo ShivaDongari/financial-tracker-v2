@@ -131,34 +131,34 @@ export function DashboardPage() {
       {/* ISS-21: needs attention */}
       {attention.length > 0 && <NeedsAttention findings={attention} onFix={openFix} />}
 
-      {/* row 1 */}
-      <div className="grid gap-4 lg:grid-cols-[0.9fr_1.1fr_1.1fr_1fr]">
+      {/* row 1 — hero + quick actions | stat tiles + recent */}
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
         <div className="flex flex-col gap-4">
-          <StatCard label="Net worth" value={money(d.headlineNw)}
-            badge={<Delta n={d.nwDelta} />} onClick={() => setNwOpen(true)} />
-          <StatCard label={`Spent in ${monthShort(month)}`} value={money(d.cf.expense)}
-            badge={<Delta n={d.cf.expense - d.prevCf.expense} invert />}
-            note={d.monthUncat > 0 ? `${d.monthUncat} uncategorized` : undefined} />
+          <HeroBalance value={money(d.headlineNw)} delta={d.nwDelta} accounts={active.length} onClick={() => setNwOpen(true)} />
+          <QuickActions onAdd={() => setAdding(true)} />
         </div>
 
-        <Card>
-          <CardHead title="Net worth trend" aside="6 mo" />
-          <div className="text-[22px] font-bold text-ink">
-            {money(d.trend[d.trend.length - 1])}
-            <span className="ml-2 align-[3px]"><Delta n={d.nwDelta} /></span>
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Tile color="var(--neg)" label={`Spent · ${monthShort(month)}`} value={money(d.cf.expense)}
+              sub={<Delta n={d.cf.expense - d.prevCf.expense} invert />} />
+            <Tile color="var(--pos)" label={`Income · ${monthShort(month)}`} value={money(d.cf.income)}
+              sub={<span className="text-faint">this month</span>} />
+            <Tile color="var(--accent)" label="Saved" value={`${savedPct}%`}
+              sub={<span className="text-faint">of earned income</span>} />
+            <Tile color="#7c6cf0" label="Net worth Δ" value={money(d.nwDelta)}
+              sub={<span className="text-faint">this month</span>} />
           </div>
-          <Spark values={d.trend} />
-        </Card>
-
-        <Card>
-          <CardHead title="Recent activity" aside={<Link to="/transactions" className="hover:text-ink">View all</Link>} />
-          {d.recent.length === 0
-            ? <Empty>No activity yet.</Empty>
-            : d.recent.map(t => <ActivityRow key={t.id} tx={t} accounts={accountsById} />)}
-        </Card>
-
-        <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} earnedNet={earnedNet} unearned={d.split.unearned} month={month} />
+          <Card>
+            <CardHead title="Recent activity" aside={<Link to="/transactions" className="hover:text-ink">View all</Link>} />
+            {d.recent.length === 0
+              ? <Empty>No activity yet.</Empty>
+              : d.recent.slice(0, 5).map(t => <ActivityRow key={t.id} tx={t} accounts={accountsById} />)}
+          </Card>
+        </div>
       </div>
+
+      <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} earnedNet={earnedNet} unearned={d.split.unearned} month={month} />
 
       {/* obligations: what's due soon + credit cards */}
       {(dues.length > 0 || cards.length > 0) && (
@@ -182,9 +182,12 @@ export function DashboardPage() {
           <CardHead title={`Where your money went · ${monthShort(month)}`} />
           {d.cats.length === 0
             ? <Empty>No spending recorded this month.</Empty>
-            : d.cats.slice(0, 6).map(([name, v]) => (
-              <CategoryBar key={name} name={name} value={v} pct={d.catTotal ? (v / d.cats[0][1]) * 100 : 0} subcats={d.subcats[name]} />
-            ))}
+            : <>
+              <SpendDonut cats={d.cats} total={d.catTotal} />
+              {d.cats.slice(0, 6).map(([name, v]) => (
+                <CategoryBar key={name} name={name} value={v} pct={d.catTotal ? (v / d.cats[0][1]) * 100 : 0} subcats={d.subcats[name]} />
+              ))}
+            </>}
         </Card>
 
         <Card>
@@ -301,18 +304,79 @@ function CardHead({ title, aside }: { title: string; aside?: ReactNode }) {
   )
 }
 
-function StatCard({ label, value, badge, note, onClick }: { label: string; value: string; badge?: ReactNode; note?: ReactNode; onClick?: () => void }) {
-  const inner = (
-    <>
-      <div className="text-[12px] font-semibold text-faint">{label}{onClick && <span className="ml-1 font-normal text-faint">· breakdown ›</span>}</div>
-      <div className="my-1.5 text-[26px] font-bold tracking-tight text-ink">{value}</div>
-      {badge}
-      {note && <div className="mt-1 text-[11px] font-medium" style={{ color: '#d78a3a' }}>⚑ {note}</div>}
-    </>
+function HeroBalance({ value, delta, accounts, onClick }: { value: string; delta: number; accounts: number; onClick: () => void }) {
+  const up = delta >= 0
+  return (
+    <button type="button" onClick={onClick}
+      className="relative block w-full overflow-hidden rounded-[22px] p-[22px] text-left text-white"
+      style={{ background: 'linear-gradient(135deg, #0f766e 0%, #15a08f 48%, #1f8f7e 100%)', boxShadow: '0 18px 48px rgba(16,118,110,.28)' }}>
+      <span className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full"
+        style={{ background: 'radial-gradient(circle, rgba(255,255,255,.18), transparent 70%)' }} />
+      <div className="flex items-center justify-between text-[12.5px] font-medium opacity-90">
+        <span>Total net worth · breakdown ›</span>
+        <span className="h-[26px] w-[34px] rounded-[7px]" style={{ background: 'linear-gradient(135deg,#ffe29a,#f5b53f)' }} />
+      </div>
+      <div className="mt-2.5 text-[34px] font-extrabold tracking-tight tabular-nums">{value}</div>
+      <div className="mt-1 text-[12.5px] opacity-90">{up ? '▲' : '▼'} {money(Math.abs(delta))} this month · across {accounts} accounts</div>
+    </button>
   )
-  return onClick
-    ? <button type="button" onClick={onClick} className="card block w-full p-[18px] text-left hover:border-accent">{inner}</button>
-    : <div className="card p-[18px]">{inner}</div>
+}
+
+function QuickActions({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      <button type="button" className="qabtn" onClick={onAdd}
+        style={{ background: 'linear-gradient(135deg,#ff8a5c,#f5633f)', boxShadow: '0 8px 18px rgba(245,99,63,.3)' }}>
+        <svg className="i" viewBox="0 0 24 24" style={{ width: 20, height: 20 }}><path d="M12 5v14M5 12h14" /></svg>Add
+      </button>
+      <Link to="/transactions" className="qabtn"
+        style={{ background: 'linear-gradient(135deg,#43b4f5,#2f7ff0)', boxShadow: '0 8px 18px rgba(47,127,240,.3)' }}>
+        <svg className="i" viewBox="0 0 24 24" style={{ width: 20, height: 20 }}><path d="M12 3v12M8 11l4 4 4-4M5 21h14" /></svg>Import
+      </Link>
+      <Link to="/bills" className="qabtn"
+        style={{ background: 'linear-gradient(135deg,#9a86f5,#7256ee)', boxShadow: '0 8px 18px rgba(114,86,238,.3)' }}>
+        <svg className="i" viewBox="0 0 24 24" style={{ width: 20, height: 20 }}><path d="M6 2h9l3 3v17l-3-2-3 2-3-2-3 2V2z" /><path d="M9 8h6M9 12h6" /></svg>Bills
+      </Link>
+    </div>
+  )
+}
+
+function SpendDonut({ cats, total }: { cats: [string, number][]; total: number }) {
+  let off = 0
+  const top = cats.slice(0, 6)
+  return (
+    <div className="mb-3 flex justify-center">
+      <div className="relative h-[134px] w-[134px]">
+        <svg viewBox="0 0 42 42" className="h-full w-full">
+          <circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--track)" strokeWidth="5.5" />
+          <g transform="rotate(-90 21 21)">
+            {top.map(([name, v]) => {
+              const len = total ? (v / total) * 100 : 0
+              const o = off; off -= len
+              return <circle key={name} cx="21" cy="21" r="15.9" fill="none" stroke={categoryMeta(name).color}
+                strokeWidth="5.5" strokeDasharray={`${len} ${100 - len}`} strokeDashoffset={o} strokeLinecap="round" />
+            })}
+          </g>
+        </svg>
+        <div className="absolute inset-0 grid place-content-center text-center">
+          <div className="text-[16px] font-bold tabular-nums text-ink">{money(total)}</div>
+          <div className="text-[10px] text-faint">{cats.length} categories</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Tile({ color, label, value, sub }: { color: string; label: string; value: string; sub?: ReactNode }) {
+  return (
+    <div className="tile">
+      <div className="flex items-center gap-2 text-[11.5px] font-semibold text-muted">
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />{label}
+      </div>
+      <div className="mt-1.5 text-[20px] font-bold tracking-tight tabular-nums text-ink">{value}</div>
+      <div className="mt-0.5 text-[11px]">{sub}</div>
+    </div>
+  )
 }
 
 const SEV_DOT: Record<Severity, string> = { high: 'var(--neg)', med: '#d78a3a', low: 'var(--faint)' }
@@ -355,21 +419,6 @@ function Delta({ n, invert }: { n: number; invert?: boolean }) {
     <span className={`badge ${good ? 'badge-up' : 'badge-down'}`}>
       {n > 0 ? '▲' : '▼'} {money(Math.abs(n))}
     </span>
-  )
-}
-
-function Spark({ values }: { values: number[] }) {
-  const min = Math.min(...values), max = Math.max(...values)
-  const span = max - min || 1
-  const h = (v: number) => 20 + ((v - min) / span) * 72 // 20%..92%
-  return (
-    <div className="mt-2 flex h-[60px] items-end gap-[5px]">
-      {values.map((v, i) => (
-        <div key={i} className="flex-1 rounded-t-[5px]"
-          style={{ height: `${h(v)}%`, background: i === values.length - 1
-            ? 'linear-gradient(180deg, var(--accent2), var(--accent))' : 'var(--chip)' }} />
-      ))}
-    </div>
   )
 }
 

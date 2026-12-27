@@ -19,7 +19,7 @@ export function Layout() {
   const { theme, toggle } = useTheme()
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen gap-4 p-4 md:gap-5 md:p-5">
       <aside className="side">
         <div className="side-logo" title="FinTracker">F</div>
 
@@ -52,11 +52,9 @@ export function Layout() {
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1">
-        <main className="px-6 py-6 md:px-8">
-          <Outlet />
-        </main>
-      </div>
+      <main className="min-w-0 flex-1">
+        <Outlet />
+      </main>
     </div>
   )
 }
