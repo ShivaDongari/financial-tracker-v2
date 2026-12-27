@@ -6,7 +6,7 @@ import { cardStatementDue } from '../calc/cards'
 import { detectRecurring, RecurringCandidate } from '../calc/recurring'
 import { putRecurring, removeRecurring } from '../data/repo'
 import { money, shortDate, todayISO } from '../lib/format'
-import { categoryMeta } from '../lib/categories'
+import { CategorySticker } from '../lib/stickers'
 import { BillForm } from '../components/BillForm'
 import { BillDetailModal } from '../components/BillDetailModal'
 
@@ -93,11 +93,10 @@ export function BillsPage() {
         <div className="card divide-y divide-track overflow-hidden !p-0">
           {rows.map(st => {
             const b = st.bill
-            const m = categoryMeta(b.category)
             return (
               <div key={b.id} className="flex items-center gap-3 px-4 py-3">
                 <button type="button" onClick={() => setDetail(b)} className="flex min-w-0 items-center gap-3 text-left" title="See this bill's history">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white" style={{ background: m.color }}>{m.icon}</span>
+                  <CategorySticker category={b.category} size={36} radius={12} />
                   <div className="min-w-0">
                     <div className="font-medium text-ink hover:text-accent">{b.name} {b.active === false && <span className="text-xs text-faint">(paused)</span>}</div>
                     <div className="text-xs text-faint">matches "{b.matchText}" · {accountsById[b.accountId]?.name ?? '—'} · due day {b.dayOfMonth}</div>
@@ -174,10 +173,9 @@ export function BillsPage() {
 function SuggestionRow({ c, account, onAdd, onDismiss }: {
   c: RecurringCandidate; account: string; onAdd: () => void; onDismiss: () => void
 }) {
-  const m = categoryMeta(c.category)
   return (
     <div className="flex items-center gap-3 py-2.5">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white" style={{ background: m.color }}>{m.icon}</span>
+      <CategorySticker category={c.category} size={32} radius={10} />
       <div className="min-w-0">
         <div className="font-medium text-ink">{c.name} <span className="font-normal text-faint">~{money(c.amount)}</span></div>
         <div className="text-xs text-faint">seen {c.count}× across {c.months} months · {account} · ~day {c.dayOfMonth}</div>

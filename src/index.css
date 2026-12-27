@@ -3,30 +3,38 @@
 @tailwind utilities;
 
 /* ============================================================
-   FinTracker v2 design system — palette sampled from the
-   reference mockup (docs/mockups/dashboard.html). Driven by
-   html[data-theme]. All themed color lives in CSS variables.
+   FinTracker v2 design system — "sage & charcoal" fintech theme.
+   Palette sampled from docs/mockups/redesign-preview.html.
+   Driven by html[data-theme]; all themed color lives in CSS
+   variables, so every .card / .btn / text-ink surface reskins
+   from here without touching component markup.
    ============================================================ */
-:root { --r: 20px; }
+:root { --r: 16px; }
 
 html[data-theme="light"] {
-  --bg1:#cdd0e2; --bg2:#e7e6f1; --bg3:#dfe3f1;
-  --card: rgba(255,255,255,0.80); --card-solid:#ffffff; --card-brd: rgba(255,255,255,0.85);
-  --glass-sh: 0 10px 30px rgba(60,64,120,0.12);
-  --text:#2b2e46; --text2:#7c7fa3; --text3:#a6a8c0;
-  --accent:#6a6eb3; --accent2:#8286c6; --accent-soft:#ececf6;
-  --pos:#2aa77f; --pos-soft:#e5f4ed; --neg:#d75c5f; --neg-soft:#fbe9ea;
-  --chip: rgba(106,110,179,0.10); --track:#e7e7ef; --field-bg:#ffffff;
+  --bg1:#e6eeed; --bg2:#eff4f3; --bg3:#dfeae8;
+  --card:#ffffff; --card-solid:#ffffff; --card-brd: rgba(16,38,34,0.08);
+  --glass-sh: 0 6px 20px rgba(26,45,43,0.06);
+  --text:#1b2a28; --text2:#5c6b69; --text3:#8a9795;
+  --accent:#0F766E; --accent2:#13a89a; --accent-soft:#e2f0ee;
+  --pos:#10b981; --pos-soft:#e7f7f0; --neg:#ef4444; --neg-soft:#fdecec;
+  --warn:#f59e0b; --warn-soft:#fdf2df;
+  --chip: rgba(15,118,110,0.08); --track:#e5ecec; --field-bg:#ffffff;
+  --sidebar:#23292d; --sidebar-2:#2b3237; --sidebar-ink:#c9d2d1; --sidebar-ink-dim:#808b8c;
+  --sidebar-active: rgba(16,185,129,0.16); --sidebar-active-ink:#2fe3b3;
   color-scheme: light;
 }
 html[data-theme="dark"] {
-  --bg1:#161826; --bg2:#1b1d30; --bg3:#13151f;
-  --card: rgba(38,40,62,0.60); --card-solid:#222438; --card-brd: rgba(255,255,255,0.08);
-  --glass-sh: 0 10px 34px rgba(0,0,0,0.38);
-  --text:#e9eaf5; --text2:#9fa2c0; --text3:#6d6f8e;
-  --accent:#8286c6; --accent2:#9a9ed8; --accent-soft:#272a52;
-  --pos:#43c79a; --pos-soft:#123028; --neg:#e37a7d; --neg-soft:#331b1d;
-  --chip: rgba(130,134,198,0.16); --track:#2a2c44; --field-bg:#1b1d30;
+  --bg1:#0f1c1a; --bg2:#13201e; --bg3:#0b1716;
+  --card:#172221; --card-solid:#172221; --card-brd: rgba(255,255,255,0.08);
+  --glass-sh: 0 10px 30px rgba(0,0,0,0.38);
+  --text:#e8efed; --text2:#9fb0ad; --text3:#6f817d;
+  --accent:#19a394; --accent2:#2bc0ae; --accent-soft:#113230;
+  --pos:#2fd39f; --pos-soft:#12302a; --neg:#f06b6b; --neg-soft:#331d1d;
+  --warn:#ecad4a; --warn-soft:#352a17;
+  --chip: rgba(25,163,148,0.15); --track:#2a3634; --field-bg:#141e1d;
+  --sidebar:#161d1b; --sidebar-2:#202826; --sidebar-ink:#c9d2d1; --sidebar-ink-dim:#7c8785;
+  --sidebar-active: rgba(43,192,174,0.18); --sidebar-active-ink:#43d6c2;
   color-scheme: dark;
 }
 
@@ -36,29 +44,48 @@ body {
   min-height: 100vh;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background:
-    radial-gradient(900px 500px at 82% -12%, var(--bg3), transparent 60%),
-    linear-gradient(135deg, var(--bg1), var(--bg2));
+    radial-gradient(900px 520px at 85% -12%, var(--bg3), transparent 60%),
+    linear-gradient(160deg, var(--bg1), var(--bg2));
   background-attachment: fixed;
 }
+
+/* tabular figures for financial scannability */
+.num, .tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
 
 /* ---- surfaces ---- */
 .card {
   background: var(--card);
   border: 1px solid var(--card-brd);
   border-radius: var(--r);
-  backdrop-filter: blur(14px);
   box-shadow: var(--glass-sh);
 }
 .modal-card {
   background: var(--card-solid);
   border: 1px solid var(--card-brd);
   border-radius: var(--r);
-  box-shadow: 0 24px 60px rgba(20,16,50,0.28);
+  box-shadow: 0 24px 60px rgba(14,40,36,0.26);
 }
 
-/* ---- nav ---- */
+/* ---- sidebar shell ---- */
+.side {
+  background: var(--sidebar);
+  display: flex; flex-direction: column; align-items: center;
+  width: 72px; padding: 18px 0; gap: 6px;
+  position: sticky; top: 0; height: 100vh; flex: none;
+}
+.side-logo { width:40px; height:40px; border-radius:12px; display:grid; place-items:center;
+  color:#fff; font-weight:800; margin-bottom:14px;
+  background: linear-gradient(135deg, var(--accent2), var(--accent)); }
+.navlink { width:44px; height:44px; border-radius:13px; display:grid; place-items:center;
+  color: var(--sidebar-ink-dim); transition: .15s; position: relative; }
+.navlink:hover { color: var(--sidebar-ink); background: var(--sidebar-2); }
+.navlink.active { color:#fff; background: var(--sidebar-active);
+  box-shadow: inset 0 0 0 1px var(--sidebar-active); }
+.navlink.active svg { color: var(--sidebar-active-ink); }
+
+/* ---- legacy top-nav pills (kept for safety; sidebar is primary) ---- */
 .navpills { display:flex; gap:4px; padding:5px; border-radius:40px;
-  background: var(--card); border:1px solid var(--card-brd); backdrop-filter: blur(14px); box-shadow: var(--glass-sh); }
+  background: var(--card); border:1px solid var(--card-brd); box-shadow: var(--glass-sh); }
 .navpill { padding:8px 15px; border-radius:40px; color:var(--text2); font-weight:550; font-size:13px;
   display:flex; align-items:center; gap:7px; white-space:nowrap; cursor:pointer; }
 .navpill:hover { color:var(--text); }
@@ -66,7 +93,7 @@ body {
 
 /* ---- controls ---- */
 .pill { padding:9px 14px; border-radius:30px; background:var(--card); border:1px solid var(--card-brd);
-  color:var(--text2); font-weight:550; font-size:13px; backdrop-filter: blur(14px);
+  color:var(--text2); font-weight:550; font-size:13px;
   display:inline-flex; align-items:center; gap:7px; cursor:pointer; }
 .pill:hover { color:var(--text); }
 .btn { border-radius:12px; background:var(--accent); color:#fff; padding:9px 16px; font-size:13px; font-weight:600; cursor:pointer; }
@@ -75,8 +102,8 @@ body {
 .btn-ghost { border-radius:12px; background:transparent; border:1px solid var(--card-brd); color:var(--text);
   padding:9px 16px; font-size:13px; font-weight:600; cursor:pointer; }
 .btn-ghost:hover { background:var(--chip); }
-.iconbtn { width:38px; height:38px; border-radius:50%; background:var(--card); border:1px solid var(--card-brd);
-  display:grid; place-items:center; color:var(--text2); cursor:pointer; backdrop-filter: blur(14px); }
+.iconbtn { width:38px; height:38px; border-radius:12px; background:var(--card); border:1px solid var(--card-brd);
+  display:grid; place-items:center; color:var(--text2); cursor:pointer; }
 .iconbtn:hover { color:var(--text); }
 
 .field { width:100%; border-radius:12px; border:1px solid var(--track); background:var(--field-bg);
@@ -91,3 +118,12 @@ body {
 
 .divider { border-color: var(--track); }
 svg.i { width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+
+/* ---- category stickers + merchant logos ---- */
+.sticker { display:grid; place-items:center; flex:none; box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
+.sticker .base { fill: currentColor; }
+.sticker .hi { fill: currentColor; opacity:.38; }
+.sticker .ln { stroke: currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.mlogo { border-radius:50%; background:#fff; border:1px solid var(--card-brd); display:grid; place-items:center; overflow:hidden; flex:none; }
+.mlogo img { display:block; }
+.mono { border-radius:50%; display:grid; place-items:center; flex:none; color:#fff; font-size:12px; font-weight:700; }
