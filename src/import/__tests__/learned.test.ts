@@ -13,6 +13,12 @@ function tx(description: string, category?: string, subcategory?: string): Trans
     amount: 10, accountId: 'acc1', category, subcategory, createdAt: '2026-01-01',
   }
 }
+function inc(description: string, category?: string, subcategory?: string): Transaction {
+  return {
+    id: `t${++seq}`, date: '2026-01-01', kind: 'income', description,
+    amount: 10, accountId: 'acc1', category, subcategory, createdAt: '2026-01-01',
+  }
+}
 
 describe('merchantKey', () => {
   it('strips store numbers, ids, and processor prefixes but keeps alpha words', () => {
@@ -56,13 +62,30 @@ describe('buildMerchantIndex — learn from the user’s own history', () => {
     expect(learnedCategory('SHELL OIL', mixedSub)).toEqual({ category: 'Vehicle' })
   })
 
-  it('skips transfers, income, and uncategorized rows', () => {
+  it('skips transfers and uncategorized rows', () => {
     const transfer: Transaction = {
       id: 'tr', date: '2026-01-01', kind: 'transfer', description: 'GYM', amount: 10,
       fromAccountId: 'acc1', toAccountId: 'acc2', createdAt: '2026-01-01',
     }
     const idx = buildMerchantIndex([tx('GYM', undefined), tx('GYM', ''), transfer])
     expect(learnedCategory('GYM', idx)).toBeUndefined()
+  })
+
+  it('learns income too, looked up with kind "income"', () => {
+    const idx = buildMerchantIndex([inc('ACME PAYROLL', 'Salary'), inc('Acme Payroll', 'Salary')])
+    expect(learnedCategory('ACME PAYROLL', idx, 'income')).toEqual({ category: 'Salary' })
+    // The default (expense) lookup must NOT see an income-only merchant.
+    expect(learnedCategory('ACME PAYROLL', idx)).toBeUndefined()
+  })
+
+  it('keeps a merchant’s expense and income histories independent (no cross-contamination)', () => {
+    // AMAZON is Shopping as a purchase and a Refund as income; neither tips the other into "mixed".
+    const idx = buildMerchantIndex([
+      tx('AMAZON', 'Shopping'), tx('AMAZON', 'Shopping'),
+      inc('AMAZON', 'Refund'), inc('AMAZON', 'Refund'),
+    ])
+    expect(learnedCategory('AMAZON', idx, 'expense')).toEqual({ category: 'Shopping' })
+    expect(learnedCategory('AMAZON', idx, 'income')).toEqual({ category: 'Refund' })
   })
 })
 
@@ -106,5 +129,26 @@ describe('learned category flows through import (tier 1 above the bank label)', 
     let n = 0
     const cands = buildCandidates(rows, { account: acct, batchId: 'b', existing: new Set(), newId: () => `id${++n}` })
     expect(cands[0].tx.category).toBe('Shopping')
+  })
+
+  it('a learned income merchant gets its category on import', () => {
+    const index = buildMerchantIndex([inc('ACME PAYROLL', 'Salary'), inc('ACME PAYROLL', 'Salary')])
+    const rows = bankSyncToRows([
+      { date: '2026-02-01', description: 'ACME PAYROLL', amount: 2500, type: 'income' },
+    ])
+    let n = 0
+    const cands = buildCandidates(rows, { account: acct, batchId: 'b', existing: new Set(), newId: () => `id${++n}`, learned: index })
+    expect(cands[0].tx.kind).toBe('income')
+    expect(cands[0].tx.category).toBe('Salary')
+  })
+
+  it('un-learned income stays uncategorized (no guessing from the description)', () => {
+    const rows = bankSyncToRows([
+      { date: '2026-02-01', description: 'SOME DEPOSIT', amount: 500, type: 'income' },
+    ])
+    let n = 0
+    const cands = buildCandidates(rows, { account: acct, batchId: 'b', existing: new Set(), newId: () => `id${++n}` })
+    expect(cands[0].tx.kind).toBe('income')
+    expect(cands[0].tx.category).toBeUndefined()
   })
 })
