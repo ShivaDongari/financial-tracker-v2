@@ -108,37 +108,44 @@ export function DashboardPage() {
   // don't inflate it. With nothing tagged unearned, earned === income and this is unchanged.
   const earnedNet = d.split.earned - d.cf.expense
   const savedPct = d.split.earned > 0 ? Math.round((earnedNet / d.split.earned) * 100) : 0
-  const prevSavedPct = d.prevSplit.earned > 0 ? Math.round(((d.prevSplit.earned - d.prevCf.expense) / d.prevSplit.earned) * 100) : 0
 
   return (
-    <div className="space-y-4">
-      {/* greeting */}
+    <div className="flex flex-col gap-4 lg:h-[calc(100vh-2.5rem)] lg:overflow-hidden">
+      {/* header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-bold tracking-tight text-ink">{greeting()}, {firstName(user?.displayName)}</h1>
-          <p className="mt-1 text-muted">Here's your financial picture at a glance.</p>
+          <h1 className="text-[22px] font-bold tracking-tight text-ink">{greeting()}, {firstName(user?.displayName)}</h1>
+          <p className="mt-0.5 text-[13px] text-muted">Your money at a glance.</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 rounded-full border border-cardbrd bg-[var(--card)] px-1.5 py-1 backdrop-blur">
+          <div className="flex items-center gap-1 rounded-full border border-cardbrd bg-[var(--card)] px-1.5 py-1">
             <button className="iconbtn !h-8 !w-8" onClick={() => setMonth(addMonth(month, -1))} aria-label="Previous month">‹</button>
-            <span className="min-w-[130px] text-center text-[13px] font-semibold text-ink">{monthLabel(month)}</span>
+            <span className="min-w-[120px] text-center text-[13px] font-semibold text-ink">{monthLabel(month)}</span>
             <button className="iconbtn !h-8 !w-8 disabled:opacity-30" disabled={isCurrentMonth} onClick={() => setMonth(addMonth(month, 1))} aria-label="Next month">›</button>
           </div>
           <button className="btn" onClick={() => setAdding(true)}>+ Add</button>
         </div>
       </div>
 
-      {/* ISS-21: needs attention */}
-      {attention.length > 0 && <NeedsAttention findings={attention} onFix={openFix} />}
+      {/* ISS-21: needs attention (capped so it never pushes the one-screen layout) */}
+      {attention.length > 0 && <NeedsAttention findings={attention} onFix={openFix} max={2} />}
 
-      {/* row 1 — hero + quick actions | stat tiles + recent */}
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.3fr]">
-        <div className="flex flex-col gap-4">
+      {/* bento — fills the remaining height on desktop; long lists scroll in-panel */}
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-12">
+        {/* column 1 — hero, actions, accounts */}
+        <div className="flex min-h-0 flex-col gap-4 lg:col-span-3">
           <HeroBalance value={money(d.headlineNw)} delta={d.nwDelta} accounts={active.length} onClick={() => setNwOpen(true)} />
           <QuickActions onAdd={() => setAdding(true)} />
+          <Card className="flex min-h-0 flex-1 flex-col">
+            <CardHead title="Accounts" aside={<Link to="/accounts" className="hover:text-ink">Manage</Link>} />
+            <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
+              {d.ranked.map(a => <AccountRow key={a.id} account={a} txs={transactions} onOpen={() => setDetailAcc(a)} />)}
+            </div>
+          </Card>
         </div>
 
-        <div className="flex flex-col gap-4">
+        {/* column 2 — stat tiles + spending breakdown */}
+        <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
           <div className="grid grid-cols-2 gap-3">
             <Tile color="var(--neg)" label={`Spent · ${monthShort(month)}`} value={money(d.cf.expense)}
               sub={<Delta n={d.cf.expense - d.prevCf.expense} invert />} />
@@ -149,51 +156,43 @@ export function DashboardPage() {
             <Tile color="#7c6cf0" label="Net worth Δ" value={money(d.nwDelta)}
               sub={<span className="text-faint">this month</span>} />
           </div>
-          <Card>
-            <CardHead title="Recent activity" aside={<Link to="/transactions" className="hover:text-ink">View all</Link>} />
-            {d.recent.length === 0
-              ? <Empty>No activity yet.</Empty>
-              : d.recent.slice(0, 5).map(t => <ActivityRow key={t.id} tx={t} accounts={accountsById} />)}
+          <Card className="flex min-h-0 flex-1 flex-col">
+            <CardHead title={`Where your money went · ${monthShort(month)}`} />
+            {d.cats.length === 0
+              ? <Empty>No spending recorded this month.</Empty>
+              : <>
+                <SpendDonut cats={d.cats} total={d.catTotal} />
+                <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
+                  {d.cats.map(([name, v]) => (
+                    <CategoryBar key={name} name={name} value={v} pct={d.catTotal ? (v / d.cats[0][1]) * 100 : 0} subcats={d.subcats[name]} />
+                  ))}
+                </div>
+              </>}
           </Card>
         </div>
-      </div>
 
-      <SaveCard savedPct={savedPct} prevSavedPct={prevSavedPct} earnedNet={earnedNet} unearned={d.split.unearned} month={month} />
-
-      {/* obligations: what's due soon + credit cards */}
-      {(dues.length > 0 || cards.length > 0) && (
-        <div className="grid gap-4 lg:grid-cols-3">
+        {/* column 3 — due soon, cards, recent */}
+        <div className="flex min-h-0 flex-col gap-4 lg:col-span-4">
           {dues.length > 0 && <DueSoonCard items={dues} />}
-          {cards.map(({ account, summary }) => (
-            <CardTile key={account.id} account={account} s={summary} onPay={() => setPayCard(account)} />
-          ))}
+          {cards.length > 0 && (
+            <Card className="flex min-h-0 flex-1 flex-col">
+              <CardHead title="Cards" aside={<Link to="/accounts" className="hover:text-ink">All</Link>} />
+              <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
+                {cards.map(({ account, summary }) => (
+                  <CompactCardRow key={account.id} account={account} s={summary} onPay={() => setPayCard(account)} />
+                ))}
+              </div>
+            </Card>
+          )}
+          <Card className="flex min-h-0 flex-1 flex-col">
+            <CardHead title="Recent activity" aside={<Link to="/transactions" className="hover:text-ink">View all</Link>} />
+            <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
+              {d.recent.length === 0
+                ? <Empty>No activity yet.</Empty>
+                : d.recent.map(t => <ActivityRow key={t.id} tx={t} accounts={accountsById} />)}
+            </div>
+          </Card>
         </div>
-      )}
-
-      {/* row 2 */}
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr_1.2fr]">
-        <Card>
-          <CardHead title="Income vs spending" aside={monthShort(d.months[0]) + '–' + monthShort(month)} />
-          <Legend />
-          <CashflowChart flow={d.flow} />
-        </Card>
-
-        <Card>
-          <CardHead title={`Where your money went · ${monthShort(month)}`} />
-          {d.cats.length === 0
-            ? <Empty>No spending recorded this month.</Empty>
-            : <>
-              <SpendDonut cats={d.cats} total={d.catTotal} />
-              {d.cats.slice(0, 6).map(([name, v]) => (
-                <CategoryBar key={name} name={name} value={v} pct={d.catTotal ? (v / d.cats[0][1]) * 100 : 0} subcats={d.subcats[name]} />
-              ))}
-            </>}
-        </Card>
-
-        <Card>
-          <CardHead title="Accounts" aside={<Link to="/accounts" className="hover:text-ink">Manage</Link>} />
-          {d.ranked.slice(0, 6).map(a => <AccountRow key={a.id} account={a} txs={transactions} onOpen={() => setDetailAcc(a)} />)}
-        </Card>
       </div>
 
       {adding && <TransactionForm uid={uid} accounts={accounts} onClose={() => setAdding(false)} />}
@@ -243,46 +242,27 @@ function DueSoonCard({ items }: { items: DueItem[] }) {
   )
 }
 
-function CardTile({ account, s, onPay }: { account: Account; s: CardSummary; onPay: () => void }) {
+function CompactCardRow({ account, s, onPay }: { account: Account; s: CardSummary; onPay: () => void }) {
   const band = utilizationBand(s.utilization)
-  const barColor = band === 'high' ? 'var(--neg)' : band === 'warn' ? '#d78a3a' : 'var(--pos)'
+  const barColor = band === 'high' ? 'var(--neg)' : band === 'warn' ? 'var(--warn)' : 'var(--pos)'
   const dueAmt = s.statement && s.statement > 0 ? s.statement : s.owed
   return (
-    <div className="card p-[18px]">
-      <div className="mb-2 flex items-start justify-between">
-        <div>
-          <div className="font-semibold text-ink">{account.name}</div>
-          <div className="text-[11.5px] text-faint">{account.institution || 'Credit card'}</div>
-        </div>
-        <button className="btn !px-3 !py-1.5 text-xs" onClick={onPay}>Pay</button>
-      </div>
-
-      <div className="text-[12px] font-semibold text-faint">Current balance</div>
-      <div className="text-[24px] font-bold tabular-nums text-ink">{money(s.owed)}<span className="ml-1 text-xs font-normal text-faint">owed</span></div>
-
-      {s.utilization != null && (
-        <div className="mt-2.5">
-          <div className="mb-1 flex justify-between text-[11.5px] text-muted">
-            <span>Utilization</span><span className="font-semibold">{s.utilization}%{s.available != null && <span className="ml-1 font-normal text-faint">· {money(s.available)} available</span>}</span>
+    <div className="border-b border-track py-2.5 last:border-0">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="truncate text-[13px] font-semibold text-ink">{account.name}</div>
+          <div className="text-[11px] text-faint">
+            {money(s.owed)} owed{s.dueDate && <> · due {shortDate(s.dueDate)}{dueAmt > 0 && <> · {money(dueAmt)}</>}</>}
           </div>
-          <div className="h-2 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
+        </div>
+        <button className="btn !px-2.5 !py-1 text-[11px]" onClick={onPay}>Pay</button>
+      </div>
+      {s.utilization != null && (
+        <div className="mt-1.5 flex items-center gap-2">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: 'var(--track)' }}>
             <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.max(2, s.utilization))}%`, background: barColor }} />
           </div>
-        </div>
-      )}
-
-      {(s.statement != null || s.dueDate) && (
-        <div className="mt-3 rounded-xl px-3 py-2 text-[12.5px]" style={{ background: 'var(--chip)' }}>
-          <div className="flex items-center justify-between">
-            <span className="text-muted">{s.statement != null ? 'Statement due' : 'Due'}</span>
-            <span className="font-semibold text-ink">{money(dueAmt)}{s.dueDate && <span className="ml-1 font-normal text-faint">by {shortDate(s.dueDate)}</span>}</span>
-          </div>
-          {s.minimum != null && (
-            <div className="mt-1 flex items-center justify-between text-faint" title={s.minimumEstimated ? 'Estimated from the statement — enter the figure off your bill to make it exact' : undefined}>
-              <span>Minimum{s.minimumEstimated ? ' (est.)' : ''}</span>
-              <span className="font-medium">{s.minimumEstimated ? '~' : ''}{money(s.minimum)}</span>
-            </div>
-          )}
+          <span className="text-[11px] font-semibold tabular-nums text-muted">{s.utilization}%</span>
         </div>
       )}
     </div>
@@ -291,8 +271,8 @@ function CardTile({ account, s, onPay }: { account: Account; s: CardSummary; onP
 
 /* ---------- pieces ---------- */
 
-function Card({ children }: { children: ReactNode }) {
-  return <div className="card p-[18px]">{children}</div>
+function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`card p-[18px] ${className}`}>{children}</div>
 }
 
 function CardHead({ title, aside }: { title: string; aside?: ReactNode }) {
@@ -381,8 +361,8 @@ function Tile({ color, label, value, sub }: { color: string; label: string; valu
 
 const SEV_DOT: Record<Severity, string> = { high: 'var(--neg)', med: '#d78a3a', low: 'var(--faint)' }
 
-function NeedsAttention({ findings, onFix }: { findings: Finding[]; onFix: (txId: string) => void }) {
-  const shown = findings.slice(0, 6)
+function NeedsAttention({ findings, onFix, max = 6 }: { findings: Finding[]; onFix: (txId: string) => void; max?: number }) {
+  const shown = findings.slice(0, max)
   const highCount = findings.filter(f => f.severity === 'high').length
   return (
     <div className="card p-[18px]">
@@ -419,34 +399,6 @@ function Delta({ n, invert }: { n: number; invert?: boolean }) {
     <span className={`badge ${good ? 'badge-up' : 'badge-down'}`}>
       {n > 0 ? '▲' : '▼'} {money(Math.abs(n))}
     </span>
-  )
-}
-
-function Legend() {
-  return (
-    <div className="mb-2 flex gap-4 text-[12px] text-muted">
-      <span><i className="mr-1.5 inline-block h-2 w-2 rounded-[3px] align-[1px]" style={{ background: 'var(--accent)' }} />Income</span>
-      <span><i className="mr-1.5 inline-block h-2 w-2 rounded-[3px] align-[1px]" style={{ background: 'var(--track)' }} />Spending</span>
-    </div>
-  )
-}
-
-function CashflowChart({ flow }: { flow: { m: string; income: number; expense: number }[] }) {
-  const max = Math.max(1, ...flow.flatMap(f => [f.income, f.expense]))
-  return (
-    <div className="flex h-[160px] items-end gap-3 pt-2">
-      {flow.map(f => (
-        <div key={f.m} className="flex flex-1 flex-col items-center gap-1.5">
-          <div className="flex h-[140px] items-end gap-1">
-            <b className="w-[9px] rounded-t-[5px]" title={`Income ${money(f.income)}`}
-              style={{ height: `${(f.income / max) * 100}%`, background: 'linear-gradient(180deg, var(--accent2), var(--accent))' }} />
-            <b className="w-[9px] rounded-t-[5px]" title={`Spending ${money(f.expense)}`}
-              style={{ height: `${(f.expense / max) * 100}%`, background: 'var(--track)' }} />
-          </div>
-          <span className="text-[11px] text-faint">{monthShort(f.m)}</span>
-        </div>
-      ))}
-    </div>
   )
 }
 
@@ -515,27 +467,6 @@ function AccountRow({ account, txs, onOpen }: { account: Account; txs: Transacti
         {money(b)}{debt && <span className="ml-1 text-[11px] font-normal text-faint">owed</span>}
       </div>
     </button>
-  )
-}
-
-function SaveCard({ savedPct, prevSavedPct, earnedNet, unearned, month }: { savedPct: number; prevSavedPct: number; earnedNet: number; unearned: number; month: string }) {
-  const up = savedPct >= prevSavedPct
-  const positive = earnedNet >= 0
-  return (
-    <div className="card p-[18px] text-white" style={{ background: 'linear-gradient(145deg, var(--accent), var(--accent2))', border: 'none' }}>
-      <h4 className="mb-1.5 text-[16px] font-semibold">{positive ? "You're saving" : 'Overspending'} in {monthShort(month)}</h4>
-      <p className="text-[12.5px] leading-relaxed text-white/90">
-        {positive
-          ? `You saved ${savedPct}% of earned income${prevSavedPct ? ` — ${up ? 'up from' : 'down from'} ${prevSavedPct}% last month` : ''}.`
-          : `You spent ${money(-earnedNet)} more than you earned this month.`}
-      </p>
-      {unearned > 0 && (
-        <p className="mt-1 text-[12px] text-white/75">+ {money(unearned)} other income (gifts, refunds) — not counted toward your savings rate.</p>
-      )}
-      <Link to="/transactions" className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-2 text-[13px] font-semibold hover:bg-white/25">
-        See breakdown →
-      </Link>
-    </div>
   )
 }
 
