@@ -11,30 +11,32 @@ export interface Category {
   kind: 'spending' | 'income'
 }
 
+// Vivid "neobank" palette — brighter, well-separated hues so the donut, stickers
+// and category bars pop. Tints drive the sticker badges (color + alpha background).
 export const CATEGORIES: Category[] = [
-  { name: 'Housing',        color: '#6a6eb3', icon: '🏠', kind: 'spending' },
-  { name: 'Groceries',      color: '#2aa77f', icon: '🛒', kind: 'spending' },
-  { name: 'Food & dining',  color: '#3bb6a0', icon: '🍽️', kind: 'spending' },
-  { name: 'Transport',      color: '#4c8dd0', icon: '🚆', kind: 'spending' },
-  { name: 'Vehicle',        color: '#647b91', icon: '🚗', kind: 'spending' },
-  { name: 'Shopping',       color: '#c25b86', icon: '🛍️', kind: 'spending' },
-  { name: 'Utilities',      color: '#d78a3a', icon: '💡', kind: 'spending' },
-  { name: 'Subscriptions',  color: '#9b6fd0', icon: '🔁', kind: 'spending' },
-  { name: 'Health',         color: '#d75c5f', icon: '🩺', kind: 'spending' },
-  { name: 'Personal care',  color: '#c77da5', icon: '🧴', kind: 'spending' },
-  { name: 'Entertainment',  color: '#e0a73a', icon: '🎬', kind: 'spending' },
-  { name: 'Travel',         color: '#3aa0c2', icon: '✈️', kind: 'spending' },
-  { name: 'Education',      color: '#5f74c4', icon: '📚', kind: 'spending' },
-  { name: 'Gifts & Donations',   color: '#d9683f', icon: '🎁', kind: 'spending' },
-  { name: 'Remittance',          color: '#3f9d94', icon: '🌐', kind: 'spending' },
-  { name: 'Immigration & Legal', color: '#42689e', icon: '🛂', kind: 'spending' },
-  { name: 'Taxes',          color: '#9a8f4e', icon: '🧾', kind: 'spending' },
-  { name: 'Fees & charges', color: '#a06a9a', icon: '💳', kind: 'spending' },
-  { name: 'Cash & ATM',     color: '#5a9e5f', icon: '💵', kind: 'spending' },
-  { name: 'Other',          color: '#8a8da8', icon: '•',  kind: 'spending' },
-  { name: 'Income',         color: '#2aa77f', icon: '💰', kind: 'income' },
-  { name: 'Refund',         color: '#3bb6a0', icon: '↩️', kind: 'income' },
-  { name: 'Promotion',      color: '#d4a017', icon: '🏷️', kind: 'income' },
+  { name: 'Housing',        color: '#5b6ef0', icon: '🏠', kind: 'spending' },
+  { name: 'Groceries',      color: '#22c58a', icon: '🛒', kind: 'spending' },
+  { name: 'Food & dining',  color: '#fb7a4a', icon: '🍽️', kind: 'spending' },
+  { name: 'Transport',      color: '#3f9bf0', icon: '🚆', kind: 'spending' },
+  { name: 'Vehicle',        color: '#46b8c9', icon: '🚗', kind: 'spending' },
+  { name: 'Shopping',       color: '#ec5f9a', icon: '🛍️', kind: 'spending' },
+  { name: 'Utilities',      color: '#f5a623', icon: '💡', kind: 'spending' },
+  { name: 'Subscriptions',  color: '#9a6cf0', icon: '🔁', kind: 'spending' },
+  { name: 'Health',         color: '#f2575b', icon: '🩺', kind: 'spending' },
+  { name: 'Personal care',  color: '#ec6fae', icon: '🧴', kind: 'spending' },
+  { name: 'Entertainment',  color: '#f0b429', icon: '🎬', kind: 'spending' },
+  { name: 'Travel',         color: '#2bbfd0', icon: '✈️', kind: 'spending' },
+  { name: 'Education',      color: '#5b8def', icon: '📚', kind: 'spending' },
+  { name: 'Gifts & Donations',   color: '#f2683f', icon: '🎁', kind: 'spending' },
+  { name: 'Remittance',          color: '#15b8a6', icon: '🌐', kind: 'spending' },
+  { name: 'Immigration & Legal', color: '#4f74d6', icon: '🛂', kind: 'spending' },
+  { name: 'Taxes',          color: '#c0a93a', icon: '🧾', kind: 'spending' },
+  { name: 'Fees & charges', color: '#b56fb0', icon: '💳', kind: 'spending' },
+  { name: 'Cash & ATM',     color: '#3fb968', icon: '💵', kind: 'spending' },
+  { name: 'Other',          color: '#96a2b4', icon: '•',  kind: 'spending' },
+  { name: 'Income',         color: '#12b981', icon: '💰', kind: 'income' },
+  { name: 'Refund',         color: '#17b6c4', icon: '↩️', kind: 'income' },
+  { name: 'Promotion',      color: '#e5a81f', icon: '🏷️', kind: 'income' },
 ]
 
 /**
@@ -77,7 +79,7 @@ export function subcategoriesFor(category?: string): string[] {
 }
 
 const BY_NAME = new Map(CATEGORIES.map(c => [c.name.toLowerCase(), c]))
-const PALETTE = ['#6a6eb3', '#2aa77f', '#4c8dd0', '#c25b86', '#d78a3a', '#9b6fd0', '#3aa0c2', '#a06a9a', '#e0a73a', '#5f74c4']
+const PALETTE = ['#5b6ef0', '#22c58a', '#3f9bf0', '#ec5f9a', '#f5a623', '#9a6cf0', '#2bbfd0', '#b56fb0', '#f0b429', '#fb7a4a']
 
 export const CATEGORY_NAMES = CATEGORIES.map(c => c.name)
 export const SPENDING_CATEGORIES = CATEGORIES.filter(c => c.kind === 'spending')
