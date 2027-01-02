@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth'
 import { auth, googleProvider } from '../firebase'
+import { DEMO_USER, exitDemo, isDemo } from '../demo/mode'
 
 interface AuthValue {
   user: User | null
@@ -13,10 +14,13 @@ const AuthCtx = createContext<AuthValue>(null as unknown as AuthValue)
 export const useAuth = () => useContext(AuthCtx)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null)
-  const [authReady, setAuthReady] = useState(false)
+  const [user, setUser] = useState<User | null>(isDemo ? (DEMO_USER as User) : null)
+  const [authReady, setAuthReady] = useState(isDemo)
 
-  useEffect(() => onAuthStateChanged(auth, u => { setUser(u); setAuthReady(true) }), [])
+  useEffect(() => {
+    if (isDemo) return
+    return onAuthStateChanged(auth, u => { setUser(u); setAuthReady(true) })
+  }, [])
 
   return (
     <AuthCtx.Provider
@@ -24,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         authReady,
         signIn: () => signInWithPopup(auth, googleProvider),
-        signOutFn: () => signOut(auth),
+        signOutFn: async () => (isDemo ? exitDemo() : signOut(auth)),
       }}
     >
       {children}

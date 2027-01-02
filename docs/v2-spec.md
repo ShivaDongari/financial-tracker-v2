@@ -78,6 +78,8 @@ sorted soonest-first, with a total — surfaced on the dashboard "What's due soo
 - React + TS + Vite + Tailwind; HashRouter; Firebase Auth (Google) + Firestore with offline persistence
   (no IndexedDB mirror). One write path in `src/data/repo.ts`; live subscriptions feed `DataProvider`.
 - **Pure calc layer** (`src/calc/*`) holds ALL money/date math; UI and storage never compute balances.
+- **Demo mode** (`?demo`): `repo.ts` uses an in-memory store with made-up data, so no sign-in is needed and Firestore is
+  never touched. It is fixed when the page loads, so a demo session can't write to a real account.
 - Folders: `calc/` (balances, cards, dues), `import/` (parse, candidates, categoryGuess), `data/`
   (repo, DataProvider), `components/`, `pages/`, `lib/` (format, categories, theme, accounts).
 
@@ -96,7 +98,7 @@ per-user under `users/{uid}/…`. No secrets in the repo.
 
 Write accuracy scenarios as **vitest unit tests first**, in the pure calc layer; seed data; no
 test-in-chat churn. Every phase: tests green + typecheck clean + production build green, verified live,
-before commit. (192 tests in version 1.0.) GitHub Actions runs the type check and tests on every pull request and before every deploy.
+before commit. (205 tests, including the demo data.) GitHub Actions runs the type check and tests on every pull request and before every deploy.
 
 ## 11. AI layer (future)
 

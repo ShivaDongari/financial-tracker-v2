@@ -7,6 +7,7 @@ import { DashboardPage } from './pages/Dashboard'
 import { AccountsPage } from './pages/Accounts'
 import { TransactionsPage } from './pages/Transactions'
 import { BillsPage } from './pages/Bills'
+import { exitDemo, isDemo } from './demo/mode'
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ function Shell() {
           <h1 className="mb-1 text-2xl font-bold text-ink">FinTracker <span className="text-faint">v2</span></h1>
           <p className="mb-6 text-sm text-muted">One honest picture of your money.</p>
           <button className="btn w-full" onClick={() => signIn()}>Sign in with Google</button>
+          <a className="mt-4 block text-sm font-semibold text-accent hover:underline" href="?demo">Try the demo, no sign-in needed</a>
         </div>
       </div>
     )
@@ -39,7 +41,8 @@ function Shell() {
 
   return (
     <DataProvider uid={user.uid}>
-      <BankSyncBridge />
+      {/* The sync extension must only ever see the real ledger. */}
+      {isDemo ? <DemoNotice /> : <BankSyncBridge />}
       <HashRouter>
         <Routes>
           <Route element={<Layout />}>
@@ -53,6 +56,15 @@ function Shell() {
         </Routes>
       </HashRouter>
     </DataProvider>
+  )
+}
+
+function DemoNotice() {
+  return (
+    <div className="card fixed bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap !rounded-full px-4 py-2 text-[12px] text-muted">
+      <span><b className="text-ink">Demo</b> · made-up data, changes reset on reload</span>
+      <button type="button" className="font-semibold text-accent hover:underline" onClick={exitDemo}>Exit</button>
+    </div>
   )
 }
 

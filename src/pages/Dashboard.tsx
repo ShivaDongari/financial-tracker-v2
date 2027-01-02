@@ -17,11 +17,16 @@ import {
   addMonth, monthEnd, lastNMonths, greeting, firstName,
 } from '../lib/format'
 import { TransactionForm } from '../components/TransactionForm'
+import { isDemo } from '../demo/mode'
 
 export function DashboardPage() {
   const { uid, accounts, transactions, recurring, accountsById } = useData()
   const { user } = useAuth()
-  const [month, setMonth] = useState(() => monthOf(todayISO()))
+  const [month, setMonth] = useState(() => {
+    const current = monthOf(todayISO())
+    // Early in a month there is little to see, so the demo opens on the last full one.
+    return isDemo && Number(todayISO().slice(8)) < 10 ? addMonth(current, -1) : current
+  })
   const [adding, setAdding] = useState(false)
   const [payCard, setPayCard] = useState<Account | null>(null)
   const [editing, setEditing] = useState<Transaction | null>(null)

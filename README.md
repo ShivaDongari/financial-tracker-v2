@@ -4,6 +4,10 @@ A personal finance app that gives one trustworthy picture of money spread across
 
 Most trackers store a balance for each account and let it drift. FinTracker never stores one. Every balance is calculated from the transactions, so the numbers can always be traced and reconciled.
 
+**[Try the live demo](https://shivadongari.github.io/financial-tracker-v2/?demo)**. It uses made-up data and needs no sign-in. It works best on a computer screen.
+
+![Dashboard with net worth, spending by category, upcoming bills and credit cards](docs/images/dashboard.webp)
+
 ## What it does
 
 - **Accounts and net worth:** checking, savings, credit cards, loans and money owed to you, in one view.
@@ -12,6 +16,10 @@ Most trackers store a balance for each account and let it drift. FinTracker neve
 - **Credit cards:** amount owed, statement balance, utilization and next due date. Paying a card is treated as a transfer, so spending is never counted twice.
 - **Recurring bills:** a bill is a rule matched against real transactions, so "paid this month" is worked out, not ticked by hand.
 - **Trash:** deleted transactions can be restored for three days.
+
+![Recurring bills, each matched to a real payment](docs/images/bills.webp)
+
+All screenshots show the demo's made-up data.
 
 ## Design decisions
 
@@ -55,13 +63,15 @@ Then start the app:
 npm run dev
 ```
 
+To open the demo locally, add `?demo` to the address. The `.env` values must be filled in, but they can be placeholders.
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-192 tests cover balances, credit cards, bills, imports, duplicate detection and category learning. GitHub Actions runs them, with a type check, on every pull request and before every deploy.
+205 tests cover balances, credit cards, bills, imports, duplicate detection, category learning and the demo data. GitHub Actions runs them, with a type check, on every pull request and before every deploy.
 
 ## Project structure
 
@@ -69,6 +79,7 @@ npm test
 src/calc/        money and date calculations
 src/import/      statement parsing, duplicate detection, category matching
 src/data/        database access
+src/demo/        demo mode: made-up data kept in memory
 src/components/  shared UI
 src/pages/       Dashboard, Accounts, Transactions, Bills
 docs/            specification and design mockups
