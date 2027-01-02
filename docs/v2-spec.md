@@ -1,14 +1,13 @@
 # FinTracker v2 — Specification
 
-> Rebuilt spec (the Phase 0 doc was lost; this reconstructs it from the code, tests,
-> and decisions made with the project owner, and records the Phase 3 decisions). Last updated 2026-12-14.
+> Describes version 1.0. Last updated 2027-01-01.
 
 ## 1. Objective & priorities
 
 Give **one honest, trustworthy picture** of money across scattered accounts, and show **where
 money goes**, with near-zero manual bookkeeping. Accuracy and low-effort ingestion beat features.
 
-Priority order (the owner's words):
+Priority order:
 1. One honest picture + where money goes (aggregation + spending-by-category)
 2. Credit-card management (what's owed, utilization, payments not double-counted)
 3. Budgeting — only once the picture is trustworthy
@@ -35,23 +34,18 @@ anchor. This is what makes the picture honest and reconcilable.
 Decisions: multi-currency out of scope (USD only). Friend money = an expense by default, or a loan
 modeled as a **transfer into a `receivable` account**.
 
-## 3. Phasing (phase-gated — sign-off before each)
+## 3. What is in version 1.0
 
-- **Phase 0** — this spec.
-- **Phase 1** — types + pure calc layer + Firebase single store (offline persistence) + walking skeleton. ✅
-- **Phase 2** — the honest MVP picture:
-  - 2a UI foundation (Tailwind, routing, Accounts, Transactions). ✅
-  - 2b Design system + Dashboard + categories. ✅
-  - 2c CSV + OFX/QFX statement import. ✅
-- **Phase 3** — credit cards + "what's due soon":
-  - 3a Card accuracy: utilization, available credit, statement-vs-current balance, pay-as-transfer. ✅
-  - 3b Recurring bills + "what's due soon" (derived paid/unpaid matching). ✅
-- **Phase 4** — budgeting (later).
+- **Foundation:** types, the pure calc layer, one Firebase store with offline persistence.
+- **The honest picture:** accounts, transactions, dashboard, categories, CSV and OFX/QFX import, and pasted statement text.
+- **Cards and bills:** utilization, statement balance, pay-as-transfer, recurring bills and "what's due soon".
+- **Everyday use:** category learning from past choices, custom categories, per-person balances, bulk delete, and a 3-day trash with restore.
 
-Deferred: loans/EMIs, India debts, the INR chit fund, an AI categorization layer, and the browser
-extension / bank scraping.
+**Planned next:** budgeting. **Possible later:** loans with payment schedules, AI-suggested categories.
 
-## 4. Import (Phase 2c)
+**Not planned:** multiple currencies.
+
+## 4. Import
 
 CSV (with column mapping + sign-convention toggle) and OFX/QFX (auto). Sign → kind (negative cash =
 expense, positive = income), so credit-card charges become expenses and payments income. **Dedup** via
@@ -59,7 +53,7 @@ expense, positive = income), so credit-card charges become expenses and payments
 re-imports. Keyword category guesser suggests categories (no AI yet). A preview greys/skips duplicates;
 commit is one batch tagged with `importBatchId`.
 
-## 5. Credit cards (Phase 3a)
+## 5. Credit cards
 
 Card fields: `creditLimit`, `statementDay`, `dueDay`. Derived in `calc/cards.ts`:
 - **owed** = live balance; **statement balance** = owed as of the last statement close (derived at the
@@ -68,7 +62,7 @@ Card fields: `creditLimit`, `statementDay`, `dueDay`. Derived in `calc/cards.ts`
 - **Paying a card is a transfer** (checking → card), so it lowers what's owed *and* cash without ever
   counting as spending. The dashboard "Pay" shortcut opens a pre-filled transfer at the statement amount.
 
-## 6. What's due soon + recurring bills (Phase 3b)
+## 6. What's due soon + recurring bills
 
 A **recurring bill is a rule**, not a ledger entry: `{ name, matchText, accountId, amount, dayOfMonth,
 category, active }`. "Paid this month?" is **derived** by matching the rule against the ledger
@@ -87,12 +81,11 @@ sorted soonest-first, with a total — surfaced on the dashboard "What's due soo
 - Folders: `calc/` (balances, cards, dues), `import/` (parse, candidates, categoryGuess), `data/`
   (repo, DataProvider), `components/`, `pages/`, `lib/` (format, categories, theme, accounts).
 
-## 8. Design system (locked 2026-12-14)
+## 8. Design system
 
-Desktop-first glassmorphism, light + dark, palette **sampled from a reference mockup** ("Pay Key",
-kept at `docs/mockups/dashboard.html`). Tokens are CSS variables in `src/index.css` driven by
-`html[data-theme]`: periwinkle-grey background, frosted white cards, accent `#6a6eb3`, positive mint
-`#2aa77f`, negative coral `#d75c5f`. Top-nav (not sidebar) + persisted theme toggle.
+Desktop-first, light and dark, with a colorful banking-app look. The sidebar holds navigation and the theme
+toggle, and the dashboard is a single-screen grid that doesn't scroll on large screens. Colors are CSS variables
+in `src/index.css`, switched by `html[data-theme]`. Earlier directions are kept in `docs/mockups/`.
 
 ## 9. Security
 
@@ -103,9 +96,9 @@ per-user under `users/{uid}/…`. No secrets in the repo.
 
 Write accuracy scenarios as **vitest unit tests first**, in the pure calc layer; seed data; no
 test-in-chat churn. Every phase: tests green + typecheck clean + production build green, verified live,
-before commit. (Current: 44 tests across balances, cards, dues, import.)
+before commit. (192 tests in version 1.0.) GitHub Actions runs the type check and tests on every pull request and before every deploy.
 
 ## 11. AI layer (future)
 
 An AI layer will *propose* candidates only (categories, recurring-bill detection, matches); deterministic
-tested code always computes the numbers. Import's keyword guesser is the placeholder until then.
+tested code always computes the numbers. Until then, import uses category learning and keyword rules.

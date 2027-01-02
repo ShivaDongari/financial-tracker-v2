@@ -61,7 +61,7 @@ npm run dev
 npm test
 ```
 
-192 tests cover balances, credit cards, bills, imports, duplicate detection and category learning.
+192 tests cover balances, credit cards, bills, imports, duplicate detection and category learning. GitHub Actions runs them, with a type check, on every pull request and before every deploy.
 
 ## Project structure
 
@@ -74,6 +74,10 @@ src/pages/       Dashboard, Accounts, Transactions, Bills
 docs/            specification and design mockups
 ```
 
+## Version and roadmap
+
+Version 1.0 covers accounts, transactions, statement import, credit cards and recurring bills. Work continues, and budgeting is planned next.
+
 ## Background
 
-This is a planned rebuild of [financial-tracker](https://github.com/ShivaDongari/financial-tracker). Budgeting is the next phase.
+This is a planned rebuild of [financial-tracker](https://github.com/ShivaDongari/financial-tracker).
