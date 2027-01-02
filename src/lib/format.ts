@@ -1,7 +1,10 @@
 export const money = (n: number): string =>
   (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export const todayISO = (): string => new Date().toISOString().slice(0, 10)
+/** Today's calendar date in the user's LOCAL timezone as 'YYYY-MM-DD'.
+ *  Must not use toISOString(), which is UTC — after ~6pm Central that rolls to tomorrow. */
+export const todayISO = (d = new Date()): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 /** 'YYYY-MM' of a 'YYYY-MM-DD' date. */
 export const monthOf = (date: string): string => date.slice(0, 7)

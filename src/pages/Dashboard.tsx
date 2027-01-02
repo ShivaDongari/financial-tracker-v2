@@ -115,7 +115,7 @@ export function DashboardPage() {
   const savedPct = d.split.earned > 0 ? Math.round((earnedNet / d.split.earned) * 100) : 0
 
   return (
-    <div className="flex flex-col gap-4 lg:h-[calc(100vh-2.5rem)] lg:overflow-hidden">
+    <div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-2.5rem)] lg:overflow-hidden">
       {/* header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -136,9 +136,9 @@ export function DashboardPage() {
       {attention.length > 0 && <NeedsAttention findings={attention} onFix={openFix} max={2} />}
 
       {/* bento — fills the remaining height on desktop; long lists scroll in-panel */}
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-12">
+      <div className="grid min-w-0 min-h-0 flex-1 gap-4 lg:grid-cols-12">
         {/* column 1 — hero, actions, accounts */}
-        <div className="flex min-h-0 flex-col gap-4 lg:col-span-3">
+        <div className="flex min-w-0 min-h-0 flex-col gap-4 lg:col-span-3">
           <HeroBalance value={money(d.headlineNw)} delta={d.nwDelta} accounts={active.length} onClick={() => setNwOpen(true)} />
           <QuickActions onAdd={() => setAdding(true)} />
           <Card className="flex min-h-0 flex-1 flex-col">
@@ -150,7 +150,7 @@ export function DashboardPage() {
         </div>
 
         {/* column 2 — stat tiles + spending breakdown */}
-        <div className="flex min-h-0 flex-col gap-4 lg:col-span-5">
+        <div className="flex min-w-0 min-h-0 flex-col gap-4 lg:col-span-5">
           <div className="grid grid-cols-2 gap-3">
             <Tile color="var(--neg)" label={`Spent · ${monthShort(month)}`} value={money(d.cf.expense)}
               sub={<Delta n={d.cf.expense - d.prevCf.expense} invert />} />
@@ -177,7 +177,7 @@ export function DashboardPage() {
         </div>
 
         {/* column 3 — due soon, cards, recent */}
-        <div className="flex min-h-0 flex-col gap-4 lg:col-span-4">
+        <div className="flex min-w-0 min-h-0 flex-col gap-4 lg:col-span-4">
           {dues.length > 0 && <DueSoonCard items={dues} />}
           {cards.length > 0 && (
             <Card className="flex min-h-0 flex-1 flex-col">
